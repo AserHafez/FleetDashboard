@@ -1497,6 +1497,10 @@ def get_saved_reports_list():
                     except Exception as e:
                         logger.warning("Could not read metadata sidecar %s: %s", json_path, e)
 
+                # Exclude reports that have been sent to Records
+                if meta.get("sent_to_records", False):
+                    continue
+
                 file_stat = os.stat(fpath)
                 mod_time = datetime.fromtimestamp(file_stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -2045,6 +2049,7 @@ now_dt = datetime.now()
 date_str = now_dt.strftime("%d-%b-%Y").upper()
 julian_str = now_dt.strftime("%y%j")
 
+
 html_code = f"""
 <!DOCTYPE html>
 <html>
@@ -2054,38 +2059,56 @@ html_code = f"""
             margin: 0; padding: 0; font-family: 'Inter', sans-serif; background-color: transparent; overflow: hidden;
         }}
         .banner {{
-            display: flex; justify-content: flex-end; align-items: center; gap: 24px;
+            display: flex; justify-content: space-between; align-items: center; 
             padding: 10px 18px; margin-bottom: 2px;
             background: linear-gradient(to right, #ffffff, #f8fafc);
             border-radius: 8px; border-left: 4px solid #0284c7;
             box-shadow: 0 1px 3px rgba(0,0,0,0.05);
             border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;
         }}
+        .left-items {{ display: flex; align-items: center; gap: 8px; }}
+        .right-items {{ display: flex; align-items: center; gap: 24px; }}
         .item {{ display: flex; align-items: center; gap: 8px; }}
         .icon {{ font-size: 1.1rem; }}
         .label {{ font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }}
         .value {{ font-family: monospace; font-size: 1rem; font-weight: 600; color: #0f172a; }}
         .divider {{ width: 1px; height: 24px; background-color: #cbd5e1; }}
+        .refresh-btn {{
+            background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; 
+            padding: 6px 14px; border-radius: 6px; cursor: pointer; 
+            font-family: 'Inter', sans-serif; font-weight: 600; font-size: 0.85rem;
+            display: flex; align-items: center; gap: 6px;
+            transition: all 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }}
+        .refresh-btn:hover {{ background: #f8fafc; border-color: #94a3b8; transform: translateY(-1px); }}
+        .refresh-btn:active {{ transform: translateY(0); box-shadow: none; }}
     </style>
 </head>
 <body>
     <div class="banner">
-        <div class="item">
-            <span class="icon">📅</span>
-            <span class="label">Date</span>
-            <span class="value">{date_str}</span>
+        <div class="left-items">
+            <button class="refresh-btn" onclick="refreshApp()">
+                <span style="font-size: 1.1rem;">&#x21bb;</span> Refresh
+            </button>
         </div>
-        <div class="divider"></div>
-        <div class="item">
-            <span class="icon">✈️</span>
-            <span class="label">Julian</span>
-            <span class="value">{julian_str}</span>
-        </div>
-        <div class="divider"></div>
-        <div class="item">
-            <span class="icon">🕒</span>
-            <span class="label">Time</span>
-            <span class="value" id="time-val">--:--:--</span>
+        <div class="right-items">
+            <div class="item">
+                <span class="icon">&#128197;</span>
+                <span class="label">Date</span>
+                <span class="value">{date_str}</span>
+            </div>
+            <div class="divider"></div>
+            <div class="item">
+                <span class="icon">&#9992;</span>
+                <span class="label">Julian</span>
+                <span class="value">{julian_str}</span>
+            </div>
+            <div class="divider"></div>
+            <div class="item">
+                <span class="icon">&#128338;</span>
+                <span class="label">Time</span>
+                <span class="value" id="time-val">--:--:--</span>
+            </div>
         </div>
     </div>
     <script>
@@ -2098,6 +2121,25 @@ html_code = f"""
         }}
         setInterval(updateClock, 1000);
         updateClock();
+        
+        function refreshApp() {{
+            try {{
+                const parentDoc = window.parent.document;
+                const buttons = Array.from(parentDoc.querySelectorAll("button"));
+                const refreshBtn = buttons.find(b => b.innerText.includes("HiddenRefreshBtn"));
+                if (refreshBtn) {{
+                    refreshBtn.click();
+                }} else {{
+                    // Fallback using the Streamlit hotkey "r"
+                    const ev = new KeyboardEvent('keydown', {{
+                        bubbles: true, cancelable: true, keyCode: 82, key: 'r'
+                    }});
+                    parentDoc.dispatchEvent(ev);
+                }}
+            }} catch(e) {{
+                console.error(e);
+            }}
+        }}
     </script>
 </body>
 </html>
@@ -2107,9 +2149,9 @@ components.html(html_code, height=65)
 # ==========================================
 # MAIN CONTENT TABS
 # ==========================================
-tab1, tab2, tab3, tab4 = st.tabs(["🛫 Fleet Review", "⚙️ Production Workspace", "🛠️ Admin Tools", "📋 Records"])
+tab1, tab2, tab_records, tab_admin = st.tabs(["🛫 Fleet Review", "⚙️ Production Workspace", "📋 Records", "🛠️ Admin Tools"])
 
-with tab3:
+with tab_admin:
     if st.session_state.role == "admin":
         with st.expander("👥 **User Management & Role Assignment**", expanded=False):
             st.markdown("### Registered Users & Access Permissions")
@@ -3240,7 +3282,7 @@ with tab2:
                 else:
                     st.error("The selected file path could not be found on the server.")
 
-with tab3:
+with tab_admin:
     if st.session_state.role in ["admin", "planner"]:
         with st.expander("🔔 **Notifications: Report Downloads Log**", expanded=False):
             download_df = get_download_logs()
@@ -3298,18 +3340,30 @@ with tab3:
 
 
 
-with tab4:
+with tab_records:
     # ==========================================
     # RECORDS TAB — Completed Work Package Archive
     # ==========================================
     st.markdown("""
-        <div style="background: linear-gradient(135deg, #0F172A 0%, #15803D 100%); padding: 1.2rem 2rem;
-                    border-radius: 12px; color: white; margin-bottom: 1.5rem;
+        <style>
+        .records-header h2 {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+        }
+        .records-header p {
+            color: #FFFFFF !important;
+        }
+        </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown(""" 
+        <div class="records-header" style="background: linear-gradient(135deg, #0F172A 0%, #15803D 100%);
+                    padding: 1.2rem 2rem; border-radius: 12px; margin-bottom: 1.5rem;
                     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.15);">
-            <h2 style="color: #FFFFFF; margin: 0; font-size: 1.5rem; font-weight: 700;">
-                📋 Records &#8212; Completed Work Packages Archive
+            <h2 style="margin: 0; font-size: 1.5rem; font-weight: 700;">
+                📋 Records — Completed Work Packages Archive
             </h2>
-            <p style="color: #A7F3D0; margin: 0.25rem 0 0 0; font-size: 0.9rem;">
+            <p style="margin: 0.25rem 0 0 0; font-size: 0.9rem;">
                 All 100% compliant reports submitted by Production, sorted by final completion date.
                 Download is available to all users. Deletion is Admin only.
             </p>
@@ -3437,3 +3491,4 @@ with tab4:
                             use_container_width=True,
                             key=f"rec_no_del_{_rec_name}"
                         )
+
