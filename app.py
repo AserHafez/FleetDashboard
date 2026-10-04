@@ -1,4 +1,4 @@
-import os
+﻿import os
 import glob
 import re
 import logging
@@ -1950,6 +1950,92 @@ def recall_report_from_production(file_path: str, user_email: str, user_role: st
         return False, f"Failed to recall report from Production: {str(e)}"
 
 
+
+# ==========================================
+# RECORDS HELPERS
+# ==========================================
+def send_report_to_records(file_path: str, user_email: str):
+    """
+    Marks a fully-compliant report as officially submitted to the Records archive.
+    Only reports where is_fully_compliant == True can be sent to Records.
+    The flag `sent_to_records` is immutable once set (admin-delete only).
+    """
+    meta_path = file_path + ".json"
+    meta_data = {}
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, "r") as mf:
+                meta_data = json.load(mf)
+        except Exception as e:
+            logger.error("Could not read sidecar %s before sending to Records: %s", meta_path, e)
+
+    if not meta_data.get("is_fully_compliant", False):
+        return False, "Only 100% compliant reports can be sent to Records."
+
+    if meta_data.get("sent_to_records", False):
+        return False, "This report has already been sent to Records."
+
+    meta_data["sent_to_records"] = True
+    meta_data["sent_to_records_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    meta_data["sent_to_records_by"] = user_email
+    try:
+        write_json_atomic(meta_path, meta_data)
+        return True, "Report successfully submitted to Records!"
+    except Exception as e:
+        logger.error("Failed to send report %s to Records: %s", file_path, e)
+        return False, f"Failed to submit to Records: {str(e)}"
+
+
+def get_records_reports():
+    """
+    Returns a DataFrame of all reports that have been sent to Records,
+    sorted descending by their final_completion_date.
+    """
+    if not os.path.exists(SAVED_DIR):
+        return pd.DataFrame()
+
+    records = []
+    for fname in os.listdir(SAVED_DIR):
+        if not (fname.endswith((".xlsx", ".xls")) and not fname.startswith("~$")):
+            continue
+        fpath = os.path.join(SAVED_DIR, fname)
+        meta_path = fpath + ".json"
+        if not os.path.exists(meta_path):
+            continue
+        try:
+            with open(meta_path, "r") as mf:
+                meta = json.load(mf)
+        except Exception as e:
+            logger.warning("Could not read sidecar %s in get_records_reports: %s", meta_path, e)
+            continue
+
+        if not meta.get("sent_to_records", False):
+            continue
+
+        records.append({
+            "filename": meta.get("filename", fname),
+            "file_path": fpath,
+            "report_type": meta.get("report_type", "Work Package"),
+            "created_by": meta.get("created_by", ""),
+            "created_at": meta.get("created_at", ""),
+            "final_completion_date": meta.get("final_completion_date", ""),
+            "final_completed_by": meta.get("final_completed_by", ""),
+            "sent_to_records_at": meta.get("sent_to_records_at", ""),
+            "sent_to_records_by": meta.get("sent_to_records_by", ""),
+            "total_tasks": meta.get("total_tasks_count", 0),
+            "completed_tasks": meta.get("completed_tasks_count", 0),
+            "total_mh": meta.get("total_mh", 0.0),
+        })
+
+    if not records:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(records)
+    # Sort by final_completion_date descending (most recently completed first)
+    df["_sort_date"] = pd.to_datetime(df["final_completion_date"], errors="coerce")
+    df = df.sort_values("_sort_date", ascending=False).drop(columns=["_sort_date"]).reset_index(drop=True)
+    return df
+
 # ==========================================
 # HEADER: CURRENT DATE, JULIAN, AND LIVE TIME
 # ==========================================
@@ -2021,7 +2107,7 @@ components.html(html_code, height=65)
 # ==========================================
 # MAIN CONTENT TABS
 # ==========================================
-tab1, tab2, tab3 = st.tabs(["🛫 Fleet Review", "⚙️ Production Workspace", "🛠️ Admin Tools"])
+tab1, tab2, tab3, tab4 = st.tabs(["🛫 Fleet Review", "⚙️ Production Workspace", "🛠️ Admin Tools", "📋 Records"])
 
 with tab3:
     if st.session_state.role == "admin":
@@ -3049,6 +3135,44 @@ with tab2:
                                 else:
                                     st.error(msg)
 
+                        # ------ SEND TO RECORDS (Production: 100% compliance only) ------
+                        _json_sidecar_path = fpath + ".json"
+                        _sidecar_meta = {}
+                        if os.path.exists(_json_sidecar_path):
+                            try:
+                                with open(_json_sidecar_path, "r") as _mf:
+                                    _sidecar_meta = json.load(_mf)
+                            except Exception:
+                                pass
+
+                        _already_in_records = _sidecar_meta.get("sent_to_records", False)
+                        _is_fully_compliant_now = (total_c > 0 and done_c == total_c)
+                        _can_send_to_records = (is_production or is_admin) and _is_fully_compliant_now and not _already_in_records
+
+                        if _is_fully_compliant_now:
+                            if _already_in_records:
+                                _rec_sent_at = _sidecar_meta.get("sent_to_records_at", "")
+                                _rec_sent_by = _sidecar_meta.get("sent_to_records_by", "")
+                                st.success(f"📋 This report has already been submitted to Records on {_rec_sent_at} by {_rec_sent_by}.")
+                            else:
+                                st.info("✅ **100% Compliance achieved!** You can now submit this report to the Planning Records archive.")
+                                if st.button(
+                                    "📋 Send Report to Records",
+                                    type="primary",
+                                    use_container_width=True,
+                                    key=f"btn_send_records_{selected_file_name}",
+                                    disabled=not _can_send_to_records,
+                                    help="Submit this fully-completed report to the Planning Records archive. Production or Admin only. This cannot be undone by Production." if _can_send_to_records else "Only Production or Admin can submit a 100% compliant report.",
+                                ):
+                                    _active_user = st.session_state.get("user_email", "Production User")
+                                    _ok_rec, _msg_rec = send_report_to_records(fpath, _active_user)
+                                    if _ok_rec:
+                                        st.toast(f"📋 {_msg_rec}", icon="📋")
+                                        st.rerun()
+                                    else:
+                                        st.error(_msg_rec)
+
+
                         st.markdown("---")
 
                         # Actions Bar: Download, Rename, Delete
@@ -3171,3 +3295,145 @@ with tab3:
                     use_container_width=True,
                     hide_index=True
                 )
+
+
+
+with tab4:
+    # ==========================================
+    # RECORDS TAB — Completed Work Package Archive
+    # ==========================================
+    st.markdown("""
+        <div style="background: linear-gradient(135deg, #0F172A 0%, #15803D 100%); padding: 1.2rem 2rem;
+                    border-radius: 12px; color: white; margin-bottom: 1.5rem;
+                    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.15);">
+            <h2 style="color: #FFFFFF; margin: 0; font-size: 1.5rem; font-weight: 700;">
+                📋 Records &#8212; Completed Work Packages Archive
+            </h2>
+            <p style="color: #A7F3D0; margin: 0.25rem 0 0 0; font-size: 0.9rem;">
+                All 100% compliant reports submitted by Production, sorted by final completion date.
+                Download is available to all users. Deletion is Admin only.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    _records_df = get_records_reports()
+
+    if _records_df.empty:
+        st.info(
+            "📋 No reports have been submitted to Records yet. "
+            "Once Production reaches 100% compliance on a work package and clicks "
+            "**📋 Send Report to Records**, it will appear here."
+        )
+    else:
+        _cur_role_tab4 = st.session_state.role
+        _cur_user_tab4 = st.session_state.get("user_email", "")
+        _is_admin_tab4 = _cur_role_tab4 == "admin"
+
+        # --- Summary Metrics ---
+        _rc1, _rc2, _rc3 = st.columns(3)
+        with _rc1:
+            st.metric("📂 Total Archived Reports", len(_records_df))
+        with _rc2:
+            _latest_date = _records_df["final_completion_date"].iloc[0] if not _records_df.empty else "N/A"
+            st.metric("📅 Most Recent Completion", str(_latest_date))
+        with _rc3:
+            _total_tasks_arch = int(_records_df["total_tasks"].sum())
+            st.metric("✅ Total Tasks Archived", _total_tasks_arch)
+
+        st.markdown("---")
+
+        # --- Records Overview Table ---
+        _display_cols = {
+            "filename": "Report Name",
+            "report_type": "Report Type",
+            "final_completion_date": "Final Completion Date",
+            "final_completed_by": "Completed By",
+            "created_by": "Created By (Planner)",
+            "sent_to_records_at": "Submitted to Records",
+            "sent_to_records_by": "Submitted By",
+            "total_tasks": "Total Tasks",
+        }
+        _disp_df = _records_df[
+            [c for c in _display_cols.keys() if c in _records_df.columns]
+        ].rename(columns=_display_cols)
+        st.dataframe(_disp_df, use_container_width=True, hide_index=True)
+
+        st.markdown("---")
+        st.subheader("📥 Download or Manage Records")
+
+        for _, _rec_row in _records_df.iterrows():
+            _rec_name      = str(_rec_row.get("filename", ""))
+            _rec_path      = str(_rec_row.get("file_path", ""))
+            _rec_comp_date = str(_rec_row.get("final_completion_date", ""))
+            _rec_sent_at   = str(_rec_row.get("sent_to_records_at", ""))
+            _rec_created_by = str(_rec_row.get("created_by", ""))
+
+            with st.expander(
+                f"📋 {_rec_name}  |  Completed: {_rec_comp_date}  |  Submitted: {_rec_sent_at}",
+                expanded=False
+            ):
+                _rci1, _rci2 = st.columns(2)
+                with _rci1:
+                    st.markdown(f"**Report:** {_rec_name}")
+                    st.markdown(f"**Type:** {_rec_row.get('report_type', '-')}")
+                    st.markdown(f"**Created By:** {_rec_created_by}")
+                with _rci2:
+                    st.markdown(f"**Final Completion Date:** {_rec_comp_date}")
+                    st.markdown(f"**Completed By:** {_rec_row.get('final_completed_by', '-')}")
+                    st.markdown(f"**Submitted to Records By:** {_rec_row.get('sent_to_records_by', '-')}")
+
+                _rdl_col, _rdel_col = st.columns([3, 1])
+
+                # Download — available to ALL roles
+                with _rdl_col:
+                    if os.path.exists(_rec_path):
+                        with open(_rec_path, "rb") as _rec_file:
+                            _dl_rec = st.download_button(
+                                label=f"⬇️ Download {_rec_name}",
+                                data=_rec_file,
+                                file_name=_rec_name,
+                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                type="primary",
+                                use_container_width=True,
+                                key=f"rec_dl_{_rec_name}"
+                            )
+                            if _dl_rec:
+                                log_download_activity(_rec_name, _cur_user_tab4)
+                                st.toast(f"Download logged for {_rec_name}", icon="ℹ️")
+                    else:
+                        st.button(
+                            "⚠️ File Not Found",
+                            disabled=True,
+                            use_container_width=True,
+                            key=f"rec_miss_{_rec_name}"
+                        )
+
+                # Delete — Admin ONLY
+                with _rdel_col:
+                    if _is_admin_tab4:
+                        with st.popover(
+                            "🗑️ Delete",
+                            use_container_width=True,
+                            key=f"rec_del_pop_{_rec_name}"
+                        ):
+                            st.markdown("⚠️ **Admin Only — Confirm Deletion**")
+                            st.write(f"Permanently delete `{_rec_name}` from Records?")
+                            if st.button(
+                                "Yes, Delete from Records",
+                                type="primary",
+                                use_container_width=True,
+                                key=f"rec_del_btn_{_rec_name}"
+                            ):
+                                _ok_del, _msg_del = delete_saved_report(_rec_name, _rec_path)
+                                if _ok_del:
+                                    st.toast(f"🗑️ {_msg_del}", icon="🗑️")
+                                    st.rerun()
+                                else:
+                                    st.error(_msg_del)
+                    else:
+                        st.button(
+                            "🗑️ Admin Only",
+                            disabled=True,
+                            use_container_width=True,
+                            key=f"rec_no_del_{_rec_name}"
+                        )
