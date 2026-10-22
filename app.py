@@ -3277,6 +3277,7 @@ with tab2:
                         # 1. DOWNLOAD
                         with col_act1:
                             with open(fpath, "rb") as file_bytes:
+                                current_user = st.session_state.get("user_email", "Production User")
                                 st.download_button(
                                     label=f"⬇️ Download Excel ({total_c} tasks)",
                                     data=file_bytes,
