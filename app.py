@@ -1420,7 +1420,7 @@ def build_bow_dataframe(export_df):
 
         bow_rows.append({
             "A/C": reg_no_su,
-            "Event": task_number,
+            "Event/Description": task_number,
             "W/O-Flags": formatted_code
         })
 

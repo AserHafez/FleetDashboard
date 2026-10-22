@@ -44,12 +44,15 @@ echo.
 echo Creating local Python environment...
 echo This normally happens only once.
 
-python -m venv "%LOCAL_DIR%"
+py -3 -m venv "%LOCAL_DIR%" >nul 2>&1
+if errorlevel 1 (
+    python -m venv "%LOCAL_DIR%"
+)
 
 if errorlevel 1 (
     echo.
     echo ERROR: Could not create Python virtual environment.
-    echo Make sure Python is installed correctly.
+    echo Please make sure Python 3 is installed and added to your PATH.
     pause
     exit /b 1
 )
@@ -79,7 +82,10 @@ if exist "%LOCAL_DIR%" (
 echo.
 echo Creating fresh Python environment...
 
-python -m venv "%LOCAL_DIR%"
+py -3 -m venv "%LOCAL_DIR%" >nul 2>&1
+if errorlevel 1 (
+    python -m venv "%LOCAL_DIR%"
+)
 
 if errorlevel 1 (
     echo.
@@ -128,7 +134,7 @@ if errorlevel 1 (
 echo.
 echo Installing / checking Fleet Dashboard dependencies...
 
-"%LOCAL_DIR%\Scripts\python.exe" -m pip install ^
+"%LOCAL_DIR%\Scripts\python.exe" -m pip install --only-binary=:all: ^
     streamlit ^
     pandas ^
     openpyxl ^
