@@ -1,4 +1,4 @@
-﻿import os
+import os
 import glob
 import re
 import logging
@@ -373,8 +373,39 @@ def init_supabase() -> Client:
 supabase = init_supabase()
 
 # ==========================================
-# SESSION STATE INITIALIZATION
+# SESSION STATE INITIALIZATION & TOAST SYSTEM
 # ==========================================
+if "pending_toasts" not in st.session_state:
+    st.session_state.pending_toasts = []
+
+def queue_toast(message: str, icon: str = None) -> None:
+    """Queue a toast to be displayed across reruns, callbacks, and tab transitions."""
+    if "pending_toasts" not in st.session_state:
+        st.session_state.pending_toasts = []
+    st.session_state.pending_toasts.append({"message": message, "icon": icon})
+
+def trigger_toast_and_rerun(message: str, icon: str = None) -> None:
+    """Queue a toast and trigger st.rerun() so it displays cleanly on the subsequent render pass."""
+    queue_toast(message, icon=icon)
+    st.rerun()
+
+def show_toast(message: str, icon: str = None, rerun: bool = False) -> None:
+    """Display a toast immediately, or queue and rerun if rerun=True."""
+    if rerun:
+        trigger_toast_and_rerun(message, icon=icon)
+    else:
+        st.toast(message, icon=icon)
+
+def display_pending_toasts() -> None:
+    """Display and flush all pending toasts at the global level across any active tab."""
+    if "pending_toasts" in st.session_state and st.session_state.pending_toasts:
+        toasts_to_show = list(st.session_state.pending_toasts)
+        st.session_state.pending_toasts = []
+        for t in toasts_to_show:
+            st.toast(t["message"], icon=t.get("icon"))
+
+display_pending_toasts()
+
 if "popover_key_rename" not in st.session_state:
     st.session_state.popover_key_rename = 0
 if "popover_key_delete" not in st.session_state:
@@ -474,8 +505,7 @@ def handle_login(email, password):
         st.session_state.user_email = res.user.email
         st.session_state.user_id = res.user.id
         st.session_state.role = get_user_role(res.user.id, res.user.email)
-        st.success("Successfully logged in!")
-        st.rerun()
+        trigger_toast_and_rerun(f"Welcome back, {res.user.email}!", icon="👋")
     except Exception as e:
         logger.warning("Login failed for %s: %s", email, e)
         st.error(f"Login failed: {str(e)}")
@@ -506,10 +536,11 @@ def handle_signup(email, password, confirm_password):
 def handle_password_reset(email):
     try:
         supabase.auth.reset_password_for_email(email)
-        st.success(f"Password reset link sent to {email}. Check your inbox.")
         st.session_state.auth_mode = "login"
+        trigger_toast_and_rerun(f"Password reset link sent to {email}.", icon="📧")
     except Exception as e:
         st.error(f"Reset request failed: {str(e)}")
+        show_toast(f"❌ Reset request failed: {str(e)}", icon="⚠️")
 
 # ==========================================
 # AUTHENTICATION INTERFACE
@@ -607,7 +638,7 @@ with st.sidebar:
         st.session_state.user_email = None
         st.session_state.user_id = None
         st.session_state.role = "viewer"
-        st.rerun()
+        trigger_toast_and_rerun("Logged out successfully.", icon="👋")
     st.divider()
 
 # --- SIDEBAR CONFIGURATION BY ROLE ---
@@ -626,7 +657,7 @@ if st.session_state.role == "admin":
     AMP_FILE_PATH = st.sidebar.text_input("AMP File Path", value=DEFAULT_AMP_PATH)
     if st.sidebar.button("🔄 Refresh Aircraft Folder List"):
         scan_available_registrations.clear()
-        st.rerun()
+        trigger_toast_and_rerun("Aircraft folder list refreshed.", icon="🔄")
 
 # 2. PLANNER ROLE CONFIGURATION
 elif st.session_state.role == "planner":
@@ -734,6 +765,15 @@ def log_download_activity(filename, user_email):
         supabase.table("download_logs").insert(log_entry).execute()
     except Exception as e:
         logger.warning("Could not mirror download log to Supabase: %s", e)
+
+def handle_download_action(filename: str, user_email: str = None, should_log: bool = False) -> None:
+    """Callback for download buttons: logs download activity and queues toast notification."""
+    if should_log and user_email:
+        try:
+            log_download_activity(filename, user_email)
+        except Exception as e:
+            logger.warning("Failed to log download activity for %s: %s", filename, e)
+    queue_toast(f"Downloaded '{filename}' successfully!", icon="📥")
 
 def get_download_logs():
     """Retrieves all download activity logs."""
@@ -2213,10 +2253,10 @@ with tab_admin:
                         target_u = user_options[selected_user_email]
                         ok, msg = update_user_role_in_db(target_u["id"], assigned_role)
                         if ok:
-                            st.toast(msg, icon="✅")
-                            st.rerun()
+                            trigger_toast_and_rerun(f"✅ {msg}", icon="✅")
                         else:
                             st.error(msg)
+                            show_toast(f"❌ {msg}", icon="⚠️")
     else:
         st.info("🔒 User management is available to Admin accounts only.")
 
@@ -2461,11 +2501,15 @@ with tab1:
                 with st.spinner("Opening source file(s) and generating Selected Tasks report..."):
                     st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
                     st.session_state.export_mode = "SELECTED"
+                    if not st.session_state.preview_df.empty:
+                        show_toast(f"Generated preview for {len(st.session_state.preview_df)} selected tasks", icon="📊")
 
             if btn_export_bow:
                 with st.spinner("Opening check sheet(s) and generating expanded BOW report..."):
                     st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
                     st.session_state.export_mode = "BOW"
+                    if not st.session_state.preview_df.empty:
+                        show_toast("BOW report preview generated successfully", icon="📄")
 
         if st.session_state.preview_df is not None and st.session_state.export_mode:
             date_str = datetime.now().strftime("%d-%m-%y")
@@ -2557,7 +2601,10 @@ with tab1:
                         file_name=default_filename,
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         type="primary",
-                        use_container_width=True
+                        use_container_width=True,
+                        key="dl_btn_selected_tasks",
+                        on_click=handle_download_action,
+                        args=(default_filename, st.session_state.get("user_email"), False)
                     )
                 with col_sv, st.popover("💾 Save As to Portal History", use_container_width=True, key=f"popover_sel_{st.session_state.popover_key_sel}"):
                     st.markdown("### Save Report")
@@ -2566,10 +2613,10 @@ with tab1:
                         ok, msg = save_report(excel_data, custom_name, "Selected Tasks", st.session_state.get("user_email"))
                         if ok:
                             st.session_state.popover_key_sel += 1
-                            st.toast(f"✅ {msg}", icon="💾")
-                            st.rerun()
+                            trigger_toast_and_rerun(f"✅ {msg}", icon="💾")
                         else:
                             st.error(msg)
+                            show_toast(f"❌ {msg}", icon="⚠️")
 
             # --- BOW SECTION ---
             elif st.session_state.export_mode == "BOW":
@@ -2591,7 +2638,10 @@ with tab1:
                         file_name=bow_filename,
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         type="primary",
-                        use_container_width=True
+                        use_container_width=True,
+                        key="dl_btn_bow_tasks",
+                        on_click=handle_download_action,
+                        args=(bow_filename, st.session_state.get("user_email"), False)
                     )
                 with col_sv, st.popover("💾 Save As to Portal History", use_container_width=True, key=f"popover_bow_{st.session_state.popover_key_bow}"):
                     st.markdown("### Save BOW Report")
@@ -2600,10 +2650,10 @@ with tab1:
                         ok, msg = save_report(excel_data, custom_name, "BOW", st.session_state.get("user_email"))
                         if ok:
                             st.session_state.popover_key_bow += 1
-                            st.toast(f"✅ {msg}", icon="💾")
-                            st.rerun()
+                            trigger_toast_and_rerun(f"✅ {msg}", icon="💾")
                         else:
                             st.error(msg)
+                            show_toast(f"❌ {msg}", icon="⚠️")
 
                 st.divider()
                 st.subheader("📧 Send BOW File via Outlook")
@@ -2642,8 +2692,10 @@ with tab1:
                         )
                         if success:
                             st.success(msg)
+                            show_toast(f"✉️ {msg}", icon="✉️")
                         else:
                             st.error(msg)
+                            show_toast(f"❌ {msg}", icon="⚠️")
 
         elif not st.session_state.all_results and run_button:
             st.info("No maintenance checks due within the specified thresholds.")
@@ -2662,6 +2714,7 @@ with tab1:
                 if st.button("💾 Save Uploaded Report", type="primary"):
                     if not custom_name.strip():
                         st.error("Please provide a name for the report.")
+                        show_toast("❌ Please provide a name for the report.", icon="⚠️")
                     else:
                         import io
                         file_bytes = io.BytesIO(uploaded_file.getvalue())
@@ -2669,10 +2722,10 @@ with tab1:
                         # Use 'Manual Upload' as the report type
                         ok, msg = save_report(file_bytes, custom_name, "Manual Upload", user_email=current_user_email)
                         if ok:
-                            st.toast("✅ File uploaded and saved to My Saved Reports!", icon="✅")
-                            st.rerun()
+                            trigger_toast_and_rerun("✅ File uploaded and saved to My Saved Reports!", icon="✅")
                         else:
                             st.error(f"Failed to upload: {msg}")
+                            show_toast(f"❌ Failed to upload: {msg}", icon="⚠️")
 
         # ==========================================
         # MY SAVED REPORTS — Publish-Gate Panel
@@ -2754,10 +2807,10 @@ with tab1:
                                         rep_path, current_user_tab1
                                     )
                                     if ok:
-                                        st.toast(f"✅ {msg}", icon="🚀")
-                                        st.rerun()
+                                        trigger_toast_and_rerun(f"🚀 {msg}", icon="🚀")
                                     else:
                                         st.error(msg)
+                                        show_toast(f"❌ {msg}", icon="⚠️")
                             else:
                                 st.button(
                                     "🚀 Send to Production",
@@ -2777,10 +2830,10 @@ with tab1:
                                         rep_path, current_user_tab1, st.session_state.role
                                     )
                                     if ok:
-                                        st.toast(f"↩️ {msg}", icon="↩️")
-                                        st.rerun()
+                                        trigger_toast_and_rerun(f"↩️ {msg}", icon="↩️")
                                     else:
                                         st.error(msg)
+                                        show_toast(f"❌ {msg}", icon="⚠️")
                             else:
                                 st.button(
                                     "🔒 Recall Admin-Only After Compliance" if first_compliance_recorded else "↩️ Recall from Production",
@@ -2792,17 +2845,16 @@ with tab1:
                     with col_dl:
                         if os.path.exists(rep_path):
                             with open(rep_path, "rb") as file_bytes:
-                                dl_clicked = st.download_button(
+                                st.download_button(
                                     label="⬇️ Download",
                                     data=file_bytes,
                                     file_name=rep_name,
                                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                     use_container_width=True,
-                                    key=f"t1_dl_{rep_name}"
+                                    key=f"t1_dl_{rep_name}",
+                                    on_click=handle_download_action,
+                                    args=(rep_name, current_user_tab1, True)
                                 )
-                                if dl_clicked:
-                                    log_download_activity(rep_name, current_user_tab1)
-                                    st.toast(f"📥 Download logged for {rep_name}", icon="ℹ️")
                         else:
                             st.button("⬇️ Missing", disabled=True, use_container_width=True, key=f"t1_dl_miss_{rep_name}")
 
@@ -2816,10 +2868,10 @@ with tab1:
                                         ok, msg = rename_saved_report(rep_name, new_name_in)
                                         if ok:
                                             st.session_state.popover_key_rename += 1
-                                            st.toast(f"✅ {msg}", icon="✏️")
-                                            st.rerun()
+                                            trigger_toast_and_rerun(f"✅ {msg}", icon="✏️")
                                         else:
                                             st.error(msg)
+                                            show_toast(f"❌ {msg}", icon="⚠️")
                         else:
                             st.button("✏️", disabled=True, use_container_width=True, key=f"t1_no_ren_{rep_name}")
 
@@ -2832,10 +2884,10 @@ with tab1:
                                     ok, msg = delete_saved_report(rep_name, rep_path)
                                     if ok:
                                         st.session_state.popover_key_delete += 1
-                                        st.toast(f"🗑️ {msg}", icon="🗑️")
-                                        st.rerun()
+                                        trigger_toast_and_rerun(f"🗑️ {msg}", icon="🗑️")
                                     else:
                                         st.error(msg)
+                                        show_toast(f"❌ {msg}", icon="⚠️")
                         else:
                             st.button("🗑️", disabled=True, use_container_width=True, key=f"t1_no_del_{rep_name}")
     else:
@@ -2993,6 +3045,7 @@ with tab2:
                             st.session_state[date_state_key] = updated_dates
                             if editor_key in st.session_state:
                                 del st.session_state[editor_key]
+                            queue_toast(f"Applied completion date {chosen_date} to selected tasks", icon="📅")
 
                         # Callback: Select/Deselect All handler
                         def on_select_all_toggle():
@@ -3022,6 +3075,7 @@ with tab2:
                             st.session_state[date_state_key] = updated_dates
                             if editor_key in st.session_state:
                                 del st.session_state[editor_key]
+                            queue_toast("Selected all pending tasks" if val else "Deselected all pending tasks", icon="☑️")
 
                         # Controls bar
                         col_sel_all, col_bulk_date, col_spacer = st.columns([2.5, 2.5, 1.0])
@@ -3172,10 +3226,10 @@ with tab2:
                                         del st.session_state[state_key]
                                     if date_state_key in st.session_state:
                                         del st.session_state[date_state_key]
-                                    st.toast(f"✅ {msg}", icon="✅")
-                                    st.rerun()
+                                    trigger_toast_and_rerun(f"💾 {msg}", icon="💾")
                                 else:
                                     st.error(msg)
+                                    show_toast(f"❌ {msg}", icon="⚠️")
 
                         # ------ SEND TO RECORDS (Production: 100% compliance only) ------
                         _json_sidecar_path = fpath + ".json"
@@ -3209,10 +3263,10 @@ with tab2:
                                     _active_user = st.session_state.get("user_email", "Production User")
                                     _ok_rec, _msg_rec = send_report_to_records(fpath, _active_user)
                                     if _ok_rec:
-                                        st.toast(f"📋 {_msg_rec}", icon="📋")
-                                        st.rerun()
+                                        trigger_toast_and_rerun(f"📋 {_msg_rec}", icon="📋")
                                     else:
                                         st.error(_msg_rec)
+                                        show_toast(f"❌ {_msg_rec}", icon="⚠️")
 
 
                         st.markdown("---")
@@ -3223,19 +3277,17 @@ with tab2:
                         # 1. DOWNLOAD
                         with col_act1:
                             with open(fpath, "rb") as file_bytes:
-                                download_clicked = st.download_button(
+                                st.download_button(
                                     label=f"⬇️ Download Excel ({total_c} tasks)",
                                     data=file_bytes,
                                     file_name=selected_file_name,
                                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                     type="primary",
                                     use_container_width=True,
-                                    key=f"dl_btn_{selected_file_name}"
+                                    key=f"dl_btn_{selected_file_name}",
+                                    on_click=handle_download_action,
+                                    args=(selected_file_name, current_user, True)
                                 )
-                                if download_clicked:
-                                    current_user = st.session_state.get("user_email", "System User")
-                                    log_download_activity(selected_file_name, current_user)
-                                    st.toast(f"📥 Download logged for {selected_file_name}", icon="ℹ️")
 
                         # 2. RENAME
                         with col_act2:
@@ -3250,10 +3302,10 @@ with tab2:
                                             ok, msg = rename_saved_report(selected_file_name, new_name_in)
                                             if ok:
                                                 st.session_state.popover_key_rename += 1
-                                                st.toast(f"✅ {msg}", icon="✏️")
-                                                st.rerun()
+                                                trigger_toast_and_rerun(f"✅ {msg}", icon="✏️")
                                             else:
                                                 st.error(msg)
+                                                show_toast(f"❌ {msg}", icon="⚠️")
                             else:
                                 st.button("✏️ Rename (Owner/Admin Only)", disabled=True, use_container_width=True)
 
@@ -3270,10 +3322,10 @@ with tab2:
                                         ok, msg = delete_saved_report(selected_file_name, fpath)
                                         if ok:
                                             st.session_state.popover_key_delete += 1
-                                            st.toast(f"🗑️ {msg}", icon="🗑️")
-                                            st.rerun()
+                                            trigger_toast_and_rerun(f"🗑️ {msg}", icon="🗑️")
                                         else:
                                             st.error(msg)
+                                            show_toast(f"❌ {msg}", icon="⚠️")
                             else:
                                 st.button("🗑️ Delete (Owner/Admin Only)", disabled=True, use_container_width=True)
 
@@ -3442,18 +3494,17 @@ with tab_records:
                 with _rdl_col:
                     if os.path.exists(_rec_path):
                         with open(_rec_path, "rb") as _rec_file:
-                            _dl_rec = st.download_button(
+                            st.download_button(
                                 label=f"⬇️ Download {_rec_name}",
                                 data=_rec_file,
                                 file_name=_rec_name,
                                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                 type="primary",
                                 use_container_width=True,
-                                key=f"rec_dl_{_rec_name}"
+                                key=f"rec_dl_{_rec_name}",
+                                on_click=handle_download_action,
+                                args=(_rec_name, _cur_user_tab4, True)
                             )
-                            if _dl_rec:
-                                log_download_activity(_rec_name, _cur_user_tab4)
-                                st.toast(f"Download logged for {_rec_name}", icon="ℹ️")
                     else:
                         st.button(
                             "⚠️ File Not Found",
@@ -3480,10 +3531,10 @@ with tab_records:
                             ):
                                 _ok_del, _msg_del = delete_saved_report(_rec_name, _rec_path)
                                 if _ok_del:
-                                    st.toast(f"🗑️ {_msg_del}", icon="🗑️")
-                                    st.rerun()
+                                    trigger_toast_and_rerun(f"🗑️ {_msg_del}", icon="🗑️")
                                 else:
                                     st.error(_msg_del)
+                                    show_toast(f"❌ {_msg_del}", icon="⚠️")
                     else:
                         st.button(
                             "🗑️ Admin Only",
@@ -3491,4 +3542,7 @@ with tab_records:
                             use_container_width=True,
                             key=f"rec_no_del_{_rec_name}"
                         )
+
+# Ensure any trailing queued toast is displayed at the end of the run
+display_pending_toasts()
 
