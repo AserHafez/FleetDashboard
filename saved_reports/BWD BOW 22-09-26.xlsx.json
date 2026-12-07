@@ -1,0 +1,110 @@
+{
+  "filename": "BWD BOW 22-09-26.xlsx",
+  "report_type": "Manual Upload",
+  "created_by": "manar.aly@aircairo.com",
+  "created_at": "2026-09-22 15:19:54",
+  "file_path": "U:\\Planning\\CEO PLANNING\\saved_reports\\BWD BOW 22-09-26.xlsx",
+  "published_to_production": true,
+  "published_at": "2026-09-22 15:20:25",
+  "published_by": "manar.aly@aircairo.com",
+  "tasks_compliance": {
+    "0_Task_1": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "1_Task_2": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "2_Task_3": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "3_Task_4": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "4_Task_5": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "5_Task_6": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "6_Task_7": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "7_Task_8": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "8_Task_9": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "9_Task_10": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "10_Task_11": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "11_Task_12": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    },
+    "12_Task_13": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:57:38"
+    }
+  },
+  "total_tasks_count": 13,
+  "completed_tasks_count": 13,
+  "total_mh": 0.0,
+  "completed_mh": 0.0,
+  "remaining_mh": 0.0,
+  "b1_total_mh": 0.0,
+  "b1_completed_mh": 0.0,
+  "b1_remaining_mh": 0.0,
+  "b2_total_mh": 0.0,
+  "b2_completed_mh": 0.0,
+  "b2_remaining_mh": 0.0,
+  "is_fully_compliant": true,
+  "final_completion_date": "2026-09-27",
+  "final_completed_by": "mohab.yasser@aircairo.com",
+  "production_first_compliance_at": "2026-09-28 09:57:38",
+  "production_first_compliance_by": "mohab.yasser@aircairo.com",
+  "last_updated_at": "2026-09-28 09:57:38",
+  "sent_to_records": true,
+  "sent_to_records_at": "2026-10-04 11:53:23",
+  "sent_to_records_by": "mohab.yasser@aircairo.com"
+}

@@ -1,0 +1,44 @@
+{
+  "filename": "AIRCRAFT BATTERIES_24-11-26.xlsx",
+  "report_type": "Selected Tasks",
+  "created_by": "manar.aly@aircairo.com",
+  "created_at": "2026-11-11 10:44:56",
+  "file_path": "U:\\Planning\\CEO PLANNING\\saved_reports\\AIRCRAFT BATTERIES_24-11-26.xlsx",
+  "published_to_production": true,
+  "published_at": "2026-11-11 12:03:08",
+  "published_by": "manar.aly@aircairo.com",
+  "tasks_compliance": {
+    "0_243851-02-1": {
+      "done": true,
+      "done_date": "2026-11-22",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-23 10:10:37"
+    },
+    "1_243851-02-1": {
+      "done": true,
+      "done_date": "2026-11-22",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-23 10:10:37"
+    }
+  },
+  "total_tasks_count": 2,
+  "completed_tasks_count": 2,
+  "total_mh": 0.3,
+  "completed_mh": 0.3,
+  "remaining_mh": 0.0,
+  "b1_total_mh": 0.0,
+  "b1_completed_mh": 0.0,
+  "b1_remaining_mh": 0.0,
+  "b2_total_mh": 0.3,
+  "b2_completed_mh": 0.3,
+  "b2_remaining_mh": 0.0,
+  "is_fully_compliant": true,
+  "final_completion_date": "2026-11-22",
+  "final_completed_by": "mohab.yasser@aircairo.com",
+  "production_first_compliance_at": "2026-11-23 10:10:37",
+  "production_first_compliance_by": "mohab.yasser@aircairo.com",
+  "last_updated_at": "2026-11-23 10:10:37",
+  "sent_to_records": true,
+  "sent_to_records_at": "2026-11-23 10:10:41",
+  "sent_to_records_by": "mohab.yasser@aircairo.com"
+}

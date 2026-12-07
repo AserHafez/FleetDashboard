@@ -1,0 +1,332 @@
+{
+  "filename": "BWF TASKS PLANNED DATE_18-11-26.xlsx",
+  "report_type": "Selected Tasks",
+  "created_by": "aser.hafez@aircairo.com",
+  "created_at": "2026-10-21 12:11:04",
+  "file_path": "U:\\Planning\\CEO PLANNING\\saved_reports\\BWF TASKS PLANNED DATE_18-11-26.xlsx",
+  "published_to_production": true,
+  "published_at": "2026-10-21 12:52:31",
+  "published_by": "aser.hafez@aircairo.com",
+  "tasks_compliance": {
+    "0_600 FH": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "1_242000-21-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "2_242000-21-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "3_272400-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "4_291000-14-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "5_324411-01-2": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "6_334800-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "7_1A": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "8_212300-02-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "9_242000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "10_242800-01-2": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "11_243800-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "12_253400-02-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "13_255000-16-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "14_256241-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "15_256241-05-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "16_256600-MSC-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "17_261600-06-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "18_261200-01-1\n(RII)": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "19_274000-02-1\n(RII)": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "20_274451-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "21_281100-02-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "22_281100-05-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "23_281100-06-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "24_291000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "25_291000-18-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "26_313000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "27_323000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "28_323000-19-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "29_324900-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "30_344200-03-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "31_353000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "32_353000-05-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "33_383200-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "34_792000-C8-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "35_792000-C8-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "36_801110-C1-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "37_801110-C1-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "38_801110-C3-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "39_801110-C3-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "40_321000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "41_322000-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "42_323000-26-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "43_341300-11-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "44_527100-02-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "45_2012-0032R1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "46_2021-0049": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "47_2024-0230": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "48_212600-11-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    },
+    "49_351141-01-1": {
+      "done": true,
+      "done_date": "2026-11-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-11-18 18:33:36"
+    }
+  },
+  "total_tasks_count": 50,
+  "completed_tasks_count": 50,
+  "total_mh": 19.329999999999995,
+  "completed_mh": 19.329999999999995,
+  "remaining_mh": 0.0,
+  "b1_total_mh": 17.4,
+  "b1_completed_mh": 17.4,
+  "b1_remaining_mh": 0.0,
+  "b2_total_mh": 1.9300000000000002,
+  "b2_completed_mh": 1.9300000000000002,
+  "b2_remaining_mh": 0.0,
+  "is_fully_compliant": true,
+  "final_completion_date": "2026-11-18",
+  "final_completed_by": "mohab.yasser@aircairo.com",
+  "production_first_compliance_at": "2026-11-18 18:33:36",
+  "production_first_compliance_by": "mohab.yasser@aircairo.com",
+  "last_updated_at": "2026-11-18 18:33:36",
+  "sent_to_records": true,
+  "sent_to_records_at": "2026-11-18 18:33:52",
+  "sent_to_records_by": "mohab.yasser@aircairo.com"
+}

@@ -1,0 +1,38 @@
+{
+  "filename": "BWD TCI (PN SN)27-09-26.xlsx",
+  "report_type": "Selected Tasks",
+  "created_by": "aser.hafez@aircairo.com",
+  "created_at": "2026-09-27 12:23:52",
+  "file_path": "U:\\Planning\\CEO PLANNING\\saved_reports\\BWD TCI (PN SN)27-09-26.xlsx",
+  "published_to_production": true,
+  "published_at": "2026-09-27 12:23:56",
+  "published_by": "aser.hafez@aircairo.com",
+  "tasks_compliance": {
+    "0_256532-02-1": {
+      "done": true,
+      "done_date": "2026-09-27",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-09-28 09:58:17"
+    }
+  },
+  "total_tasks_count": 1,
+  "completed_tasks_count": 1,
+  "total_mh": 0.25,
+  "completed_mh": 0.25,
+  "remaining_mh": 0.0,
+  "b1_total_mh": 0.25,
+  "b1_completed_mh": 0.25,
+  "b1_remaining_mh": 0.0,
+  "b2_total_mh": 0.0,
+  "b2_completed_mh": 0.0,
+  "b2_remaining_mh": 0.0,
+  "is_fully_compliant": true,
+  "final_completion_date": "2026-09-27",
+  "final_completed_by": "mohab.yasser@aircairo.com",
+  "last_updated_at": "2026-09-28 09:58:17",
+  "production_first_compliance_at": "2026-09-28 09:58:17",
+  "production_first_compliance_by": "mohab.yasser@aircairo.com",
+  "sent_to_records": true,
+  "sent_to_records_at": "2026-10-04 11:55:05",
+  "sent_to_records_by": "mohab.yasser@aircairo.com"
+}

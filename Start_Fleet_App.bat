@@ -156,28 +156,24 @@ if errorlevel 1 (
 
 
 :: --------------------------------------------------
-:: Configure pywin32
+:: Configure pywin32 (Optional / Non-fatal)
 :: --------------------------------------------------
 
 echo.
 echo Configuring Windows COM support...
 
-"%LOCAL_DIR%\Scripts\python.exe" -m pywin32_postinstall -install
-
-if errorlevel 1 (
-    echo.
-    echo WARNING: pywin32 post-install returned an error.
-    echo The application may still work, but Outlook/Excel
-    echo integration could be affected.
-    echo.
+if exist "%LOCAL_DIR%\Scripts\pywin32_postinstall.py" (
+    "%LOCAL_DIR%\Scripts\python.exe" "%LOCAL_DIR%\Scripts\pywin32_postinstall.py" -install
+) else (
+    "%LOCAL_DIR%\Scripts\python.exe" -m pywin32_postinstall -install >nul 2>&1
 )
 
 
 :: --------------------------------------------------
-:: Move to application directory
+:: Move to application directory (Supports UNC paths)
 :: --------------------------------------------------
 
-cd /d "%~dp0"
+pushd "%~dp0"
 
 if errorlevel 1 (
     echo.
@@ -195,10 +191,12 @@ if not exist "%USERPROFILE%\.streamlit" (
     mkdir "%USERPROFILE%\.streamlit"
 )
 
-(
-    echo [general]
-    echo email = ""
-) > "%USERPROFILE%\.streamlit\credentials.toml"
+if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
+    (
+        echo [general]
+        echo email = ""
+    ) > "%USERPROFILE%\.streamlit\credentials.toml"
+)
 
 
 :: --------------------------------------------------
@@ -240,4 +238,5 @@ if errorlevel 1 (
     pause
 )
 
+popd
 endlocal

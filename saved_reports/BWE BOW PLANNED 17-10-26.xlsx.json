@@ -1,0 +1,50 @@
+{
+  "filename": "BWE BOW PLANNED 17-10-26.xlsx",
+  "report_type": "BOW",
+  "created_by": "manar.aly@aircairo.com",
+  "created_at": "2026-10-01 13:12:01",
+  "file_path": "U:\\Planning\\CEO PLANNING\\saved_reports\\BWE BOW PLANNED 17-10-26.xlsx",
+  "published_to_production": true,
+  "published_at": "2026-10-01 13:12:12",
+  "published_by": "manar.aly@aircairo.com",
+  "tasks_compliance": {
+    "0_Task_1": {
+      "done": true,
+      "done_date": "2026-10-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-10-18 16:21:17"
+    },
+    "1_Task_2": {
+      "done": true,
+      "done_date": "2026-10-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-10-18 16:21:17"
+    },
+    "2_Task_3": {
+      "done": true,
+      "done_date": "2026-10-18",
+      "checked_by": "mohab.yasser@aircairo.com",
+      "updated_at": "2026-10-18 16:21:17"
+    }
+  },
+  "total_tasks_count": 3,
+  "completed_tasks_count": 3,
+  "total_mh": 0.0,
+  "completed_mh": 0.0,
+  "remaining_mh": 0.0,
+  "b1_total_mh": 0.0,
+  "b1_completed_mh": 0.0,
+  "b1_remaining_mh": 0.0,
+  "b2_total_mh": 0.0,
+  "b2_completed_mh": 0.0,
+  "b2_remaining_mh": 0.0,
+  "is_fully_compliant": true,
+  "final_completion_date": "2026-10-18",
+  "final_completed_by": "mohab.yasser@aircairo.com",
+  "production_first_compliance_at": "2026-10-18 16:21:17",
+  "production_first_compliance_by": "mohab.yasser@aircairo.com",
+  "last_updated_at": "2026-10-18 16:21:17",
+  "sent_to_records": true,
+  "sent_to_records_at": "2026-10-18 16:21:33",
+  "sent_to_records_by": "mohab.yasser@aircairo.com"
+}
