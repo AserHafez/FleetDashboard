@@ -1,5 +1,4 @@
 import os
-import glob
 import re
 import logging
 import pandas as pd
@@ -7,10 +6,12 @@ import streamlit as st
 from datetime import date, datetime, timedelta
 import xlwings as xw
 import math
+import time
 import io
 import win32com.client
 import pythoncom
 import tempfile
+import textwrap
 from supabase import create_client, Client
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.utils import get_column_letter
@@ -514,6 +515,217 @@ if "maintenance_reg_filter" not in st.session_state:
 if "maintenance_priority_filter" not in st.session_state:
     st.session_state.maintenance_priority_filter = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 
+# Temporary seasonal presentation control.  The base corporate CSS above is
+# intentionally left unchanged; this overlay is emitted only during the
+# configured holiday window and disappears automatically afterward.
+CHRISTMAS_THEME_START = date(2026, 12, 8)
+CHRISTMAS_THEME_END = date(2027, 1, 7)
+
+
+def christmas_theme_in_period(current_date=None):
+    current_date = current_date or date.today()
+    return CHRISTMAS_THEME_START <= current_date <= CHRISTMAS_THEME_END
+
+
+christmas_period_active = christmas_theme_in_period()
+if not christmas_period_active:
+    st.session_state.christmas_theme_enabled = False
+elif "christmas_theme_enabled" not in st.session_state:
+    st.session_state.christmas_theme_enabled = True
+
+christmas_theme_enabled = christmas_period_active and st.sidebar.toggle(
+    "🎄 Christmas Theme",
+    key="christmas_theme_enabled",
+    help="Temporarily enable or disable the aviation Christmas presentation."
+)
+
+if christmas_theme_enabled:
+    st.markdown("""
+        <style>
+        /* Conditional Aviation Christmas overlay. Decorative layers never
+           capture clicks or alter the underlying Streamlit layout. */
+        .stApp {
+            background: linear-gradient(145deg, #081B33 0%, #0D2948 52%, #081B33 100%) !important;
+            color: #F5F8FF;
+            font-family: "Segoe UI", Arial, sans-serif !important;
+        }
+        .stApp::before {
+            content: "❄   ·  ❅      ❄   ·   ❆      ❄   ·  ❅      ❄";
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            color: rgba(245, 248, 255, 0.14); font-size: 1.6rem;
+            letter-spacing: 2.5rem; line-height: 5rem; white-space: pre-wrap;
+            transform: rotate(-8deg); overflow: hidden;
+        }
+        /* Compact seasonal top chrome; keep the sidebar collapse control usable. */
+        header[data-testid="stHeader"], [data-testid="stHeader"] {
+            height: 38px !important; min-height: 38px !important;
+            background: #081B33 !important; border-bottom: 1px solid #49647B !important;
+        }
+        [data-testid="stDecoration"] { display: none !important; }
+        [data-testid="stToolbar"] [data-testid="stDeployButton"],
+        [data-testid="stToolbar"] button[title*="Deploy"],
+        [data-testid="stToolbar"] button[aria-label*="Deploy"] { display: none !important; }
+        [data-testid="stSidebarCollapseButton"] button,
+        [data-testid="stSidebarCollapseButton"],
+        button[aria-label*="Collapse sidebar"], button[aria-label*="Expand sidebar"] {
+            color: #F5F8FF !important; background: transparent !important;
+            border-color: transparent !important; opacity: 1 !important;
+        }
+        [data-testid="stSidebarCollapseButton"] svg,
+        button[aria-label*="Collapse sidebar"] svg, button[aria-label*="Expand sidebar"] svg {
+            color: #8BD5F5 !important; fill: #8BD5F5 !important;
+        }
+        .block-container { padding-top: 2.75rem !important; }
+        [data-testid="stSidebar"] {
+            background: #102B46 !important;
+            border-right-color: #49647B !important;
+            color: #F5F8FF !important;
+        }
+        [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+        [data-testid="stSidebar"] label, [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] span { color: #F5F8FF !important; }
+        .block-container { position: relative; z-index: 1; }
+        .header-card {
+            position: relative; overflow: hidden;
+            background: linear-gradient(120deg, #081B33 0%, #193B55 62%, #102B46 100%) !important;
+            border: 1px solid #49647B;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(255, 213, 128, .12);
+            font-family: "Segoe UI", Arial, sans-serif;
+        }
+        h1, h2, h3, h4, label, [data-testid="stMarkdownContainer"] strong { color: #FFD580 !important; }
+        .metric-card, [data-testid="stMetric"], [data-testid="stExpander"],
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: #193B55 !important; border-color: #49647B !important; color: #F5F8FF;
+            box-shadow: 0 3px 10px rgba(0,0,0,.18);
+        }
+        .metric-card:hover { box-shadow: 0 6px 16px rgba(139,213,245,.18); }
+        .metric-card::after { content: "✦"; float: right; color: #FFD580; opacity: .8; pointer-events: none; }
+        .metric-title, [data-testid="stMetricLabel"] { color: #8BD5F5 !important; }
+        .metric-value, [data-testid="stMetricValue"] { color: #FFD580 !important; }
+        .metric-sub { color: #F5F8FF !important; }
+        .stApp a { color: #8BD5F5 !important; }
+        .stApp [data-testid="stCaptionContainer"], .stApp small, .stApp .stCaption { color: #B9CDDF !important; }
+        .stApp [data-testid="stAlert"] a { color: inherit !important; }
+        /* Streamlit tabs: target both BaseWeb and role-based markup so the
+           original white/red selected-tab rules cannot override this theme. */
+        [data-testid="stTabs"] .stTabs [data-baseweb="tab-list"],
+        [data-testid="stTabs"] [data-baseweb="tab-list"] {
+            border-bottom: 2px solid #49647B !important;
+            background: transparent !important;
+        }
+        [data-testid="stTabs"] [data-baseweb="tab"],
+        [data-testid="stTabs"] [role="tab"] {
+            background: transparent !important; color: #F5F8FF !important;
+            font-weight: 600 !important; opacity: 1 !important;
+            border-bottom: 0 !important;
+        }
+        [data-testid="stTabs"] [data-baseweb="tab"] *,
+        [data-testid="stTabs"] [role="tab"] *,
+        [data-testid="stTabs"] [data-baseweb="tab"] p,
+        [data-testid="stTabs"] [data-baseweb="tab"] span,
+        [data-testid="stTabs"] [role="tab"] p,
+        [data-testid="stTabs"] [role="tab"] span {
+            color: #F5F8FF !important; fill: #F5F8FF !important;
+            -webkit-text-fill-color: #F5F8FF !important; font-weight: 600 !important;
+        }
+        [data-testid="stTabs"] [data-baseweb="tab"]:hover,
+        [data-testid="stTabs"] [role="tab"]:hover,
+        [data-testid="stTabs"] [data-baseweb="tab"]:hover * ,
+        [data-testid="stTabs"] [role="tab"]:hover * {
+            background: #193B55 !important; color: #8BD5F5 !important;
+            fill: #8BD5F5 !important; -webkit-text-fill-color: #8BD5F5 !important;
+        }
+        [data-testid="stTabs"] [aria-selected="true"],
+        [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"],
+        [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+            background: #193B55 !important; color: #FFD580 !important;
+            border-bottom: 0 !important; opacity: 1 !important;
+        }
+        [data-testid="stTabs"] [aria-selected="true"] *,
+        [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] *,
+        [data-testid="stTabs"] [role="tab"][aria-selected="true"] * {
+            background: transparent !important; color: #FFD580 !important;
+            fill: #FFD580 !important; -webkit-text-fill-color: #FFD580 !important;
+            font-weight: 600 !important;
+        }
+        [data-testid="stTabs"] [data-baseweb="tab-highlight"],
+        [data-testid="stTabs"] [data-baseweb="tab-highlight"]::after {
+            background: #FFD580 !important; border-color: #FFD580 !important;
+            height: 3px !important; opacity: 1 !important;
+        }
+        .stTextInput input, .stNumberInput input, .stTextArea textarea,
+        [data-baseweb="select"] > div, [data-baseweb="input"] > div,
+        [data-testid="stDateInput"] input {
+            background: #102B46 !important; color: #F5F8FF !important; border-color: #49647B !important;
+        }
+        [data-baseweb="select"] *, [role="listbox"], [role="option"] { color: #F5F8FF !important; }
+        [role="listbox"], [role="option"] { background: #193B55 !important; }
+        [data-baseweb="select"] svg, [data-baseweb="input"] svg { fill: #8BD5F5 !important; color: #8BD5F5 !important; }
+        input::placeholder, textarea::placeholder { color: #8BD5F5 !important; opacity: .85; }
+        /* Secondary actions (Rename, Delete, Change Planned Date, etc.). */
+        .stButton > button:not([kind="primary"]), .stDownloadButton > button:not([kind="primary"]),
+        .stButton > button[kind="secondary"], .stDownloadButton > button[kind="secondary"],
+        [data-testid="stPopover"] > button, [data-testid="stPopover"] button {
+            background: #193B55 !important; color: #F5F8FF !important; border: 1px solid #8BD5F5 !important;
+        }
+        .stButton > button:not([kind="primary"]):hover, .stDownloadButton > button:not([kind="primary"]):hover,
+        [data-testid="stPopover"] > button:hover, [data-testid="stPopover"] button:hover {
+            background: #28516D !important; color: #F5F8FF !important; border-color: #BDEBFF !important;
+        }
+        .stButton > button:not([kind="primary"]):focus-visible, .stDownloadButton > button:not([kind="primary"]):focus-visible,
+        [data-testid="stPopover"] > button:focus-visible { outline: 2px solid #FFD580 !important; outline-offset: 2px; }
+        .stButton > button:disabled, .stDownloadButton > button:disabled { background: #29445A !important; color: #B9CDDF !important; border-color: #49647B !important; opacity: .8; }
+        /* Primary actions retain the ice-blue treatment. */
+        .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"], [data-testid="stFormSubmitButton"] button {
+            background: #8BD5F5 !important; color: #081B33 !important; border: 1px solid #BDEBFF !important;
+        }
+        .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover,
+        [data-testid="stFormSubmitButton"] button:hover { background: #BDEBFF !important; color: #081B33 !important; transform: translateY(-1px); }
+        .stButton > button svg, .stDownloadButton > button svg, [data-testid="stPopover"] button svg { color: currentColor !important; fill: currentColor !important; }
+        [data-testid="stExpander"] summary, [data-testid="stExpander"] summary *,
+        [data-testid="stExpander"] details, [data-testid="stExpander"] details * {
+            color: #F5F8FF !important;
+        }
+        [data-testid="stExpander"] summary { background: #193B55 !important; border-color: #8BD5F5 !important; }
+        [data-testid="stExpander"] summary:hover { background: #28516D !important; color: #8BD5F5 !important; }
+        [data-testid="stPopover"], [data-baseweb="popover"], [data-testid="stPopoverContent"] {
+            background: #193B55 !important; color: #F5F8FF !important; border-color: #49647B !important;
+        }
+        [data-testid="stPopover"] p, [data-testid="stPopover"] label,
+        [data-baseweb="popover"] p, [data-baseweb="popover"] label { color: #F5F8FF !important; }
+        [data-testid="stDataFrame"], [data-testid="stDataEditor"] { border-color: #49647B !important; }
+        hr { border-color: #49647B !important; }
+        .christmas-snow { position:fixed; inset:0 auto 0 0; width:100vw; z-index:2; pointer-events:none; overflow:hidden; }
+        .christmas-snow span {
+            position:absolute; top:-2rem; left:var(--x); color:rgba(245,248,255,.52); font-size:1rem;
+            animation:aviation-snow var(--speed) linear var(--delay) infinite;
+        }
+        .christmas-snow span:nth-child(n+10) { opacity:.42; font-size:.75rem; }
+        @keyframes aviation-snow { from { transform:translate3d(-50%,0,0); } to { transform:translate3d(-50%,calc(100vh + 3rem),0); } }
+        @media (prefers-reduced-motion: reduce) { .christmas-snow span { animation:none; } .metric-card:hover, .stButton > button:hover { transform:none; } }
+        </style>
+        <div class="christmas-snow" aria-hidden="true">
+            <span style="--x:2.78vw; --speed:18s; --delay:-3s">❄</span>
+            <span style="--x:8.33vw; --speed:24s; --delay:-16s">·</span>
+            <span style="--x:13.89vw; --speed:20s; --delay:-10s">❅</span>
+            <span style="--x:19.44vw; --speed:22s; --delay:-4s">·</span>
+            <span style="--x:25.00vw; --speed:19s; --delay:-17s">❄</span>
+            <span style="--x:30.56vw; --speed:23s; --delay:-11s">·</span>
+            <span style="--x:36.11vw; --speed:21s; --delay:-5s">❆</span>
+            <span style="--x:41.67vw; --speed:18s; --delay:-18s">·</span>
+            <span style="--x:47.22vw; --speed:24s; --delay:-12s">❄</span>
+            <span style="--x:52.78vw; --speed:20s; --delay:-6s">❄</span>
+            <span style="--x:58.33vw; --speed:22s; --delay:-0s">·</span>
+            <span style="--x:63.89vw; --speed:19s; --delay:-13s">❅</span>
+            <span style="--x:69.44vw; --speed:23s; --delay:-7s">·</span>
+            <span style="--x:75.00vw; --speed:21s; --delay:-1s">❄</span>
+            <span style="--x:80.56vw; --speed:18s; --delay:-14s">·</span>
+            <span style="--x:86.11vw; --speed:24s; --delay:-8s">❆</span>
+            <span style="--x:91.67vw; --speed:20s; --delay:-2s">·</span>
+            <span style="--x:97.22vw; --speed:22s; --delay:-15s">❄</span>
+        </div>
+    """, unsafe_allow_html=True)
+
 # Falls back to the original hardcoded address if not set in secrets, so
 # existing deployments keep working; but new deployments should set this in
 # .streamlit/secrets.toml instead of hardcoding an address in source code.
@@ -680,21 +892,49 @@ if not st.session_state.authenticated:
 # ==========================================
 role_colors = {"admin": "#FFEDD5", "planner": "#DCFCE7", "production": "#DCFCE7", "viewer": "#E2E8F0"}
 role_badge_bg = role_colors.get(st.session_state.role, "#E2E8F0")
-st.markdown(f"""
-    <div class="header-card">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-            <div>
-                <h1>✈️ Fleet Maintenance Planning</h1>
-                <p>Developed by Eng. Aser Hafez</p>
-            </div>
-            <div style="text-align: right;">
-                <span class="badge badge-low" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">
-                    👤 {st.session_state.user_email} ({st.session_state.role.upper()})
+banner_data = ""
+if christmas_theme_enabled:
+    import base64
+
+    try:
+        with open(os.path.join(APP_DIR, "christmas_banner.png"), "rb") as banner:
+            banner_data = base64.b64encode(banner.read()).decode("ascii")
+    except OSError:
+        pass  # OneDrive may not have made the banner available yet.
+
+if banner_data:
+    header_html = f"""
+        <div class="header-card" style="padding:0; border-radius:0; margin-bottom:.25rem;">
+            <img src="data:image/png;base64,{banner_data}" alt="Fleet Maintenance Planning Christmas banner"
+                 style="display:block; width:100%; height:auto;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.25rem .5rem;">
+                <p style="margin:0;">Developed by Eng. Aser Hafez</p>
+                <span class="badge badge-low" style="margin-left:auto; text-align:right; font-size:.85rem;">
+                    &#x1F464; {st.session_state.user_email} ({st.session_state.role.upper()})
                 </span>
             </div>
         </div>
-    </div>
-""", unsafe_allow_html=True)
+    """
+else:
+    header_html = textwrap.dedent(f"""
+        <div class="header-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h1>✈️ Fleet Maintenance Planning</h1>
+                    <p>Developed by Eng. Aser Hafez</p>
+                </div>
+                <div style="text-align: right;">
+                    <span class="badge badge-low" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">
+                        👤 {st.session_state.user_email} ({st.session_state.role.upper()})
+                    </span>
+                </div>
+            </div>
+        </div>
+    """)
+header_html = "\n".join(
+    line.lstrip() for line in header_html.splitlines()
+).strip()
+st.markdown(header_html, unsafe_allow_html=True)
 
 # Sidebar user controls
 with st.sidebar:
@@ -725,9 +965,6 @@ if st.session_state.role == "admin":
     folder_path = st.sidebar.text_input("Fleet Folder Path", value=DEFAULT_FOLDER_PATH)
     tci_path_input = st.sidebar.text_input("TCI Base Folder Path (Optional)", value=DEFAULT_TCI_PATH)
     AMP_FILE_PATH = st.sidebar.text_input("AMP File Path", value=DEFAULT_AMP_PATH)
-    if st.sidebar.button("🔄 Refresh Aircraft Folder List"):
-        scan_available_registrations.clear()
-        trigger_toast_and_rerun("Aircraft folder list refreshed.", icon="🔄")
 
 # 2. PLANNER ROLE CONFIGURATION
 elif st.session_state.role == "planner":
@@ -749,26 +986,30 @@ else:
     AMP_FILE_PATH = DEFAULT_AMP_PATH
     st.sidebar.warning("⏳ **Pending Role Assignment**\nYour account is assigned View-Only access until an admin assigns you a role.")
 
-@st.cache_data(ttl=300, show_spinner=False)
-def scan_available_registrations(base_folder: str) -> list:
-    """
-    Lists aircraft registration sub-folders under base_folder. Cached for 5
-    minutes so a full os.walk of the (often network-mounted) fleet folder
-    doesn't re-run on every single widget interaction/rerun in the app -
-    previously this ran unconditionally on every Streamlit script rerun.
-    """
-    regs = []
-    if os.path.exists(base_folder):
-        for root, dirs, files in os.walk(base_folder):
-            for d in dirs:
-                if not d.startswith("~$") and "MASTER" not in d.upper():
-                    regs.append(d.upper())
-    return regs
+EXPECTED_FLEET = ("SU-BWB", "SU-BWC", "SU-BWD", "SU-BWE", "SU-BWF", "SU-BWT")
+
+
+def select_ldnd_workbook(base_folder, reg):
+    candidates = []
+    folders = [name for name in os.listdir(base_folder)
+               if name.upper() in (reg, reg.removeprefix("SU-"))]
+    for folder in sorted(folders):
+        directory = os.path.join(base_folder, folder)
+        for name in sorted(os.listdir(directory)):
+            if re.fullmatch(r"MSN[ _-]+\d+[ _-]+LDND[ _-]+STATUS(?:[ _-]+V\.?\d+(?:\.\d+)*)?\.xls[xm]?",
+                            name, re.IGNORECASE):
+                candidates.append(os.path.join(directory, name))
+    if not candidates:
+        raise FileNotFoundError(f"No LDND status workbook found for {reg} in {base_folder}")
+    if len(candidates) != 1:
+        raise ValueError("Ambiguous LDND workbooks: " + ", ".join(candidates))
+    return candidates[0]
+
 
 # Show search options only for Admin & Planner
 if st.session_state.role in ["admin", "planner"]:
     st.sidebar.subheader("🔍 Search Criteria")
-    available_regs = ["ALL"] + scan_available_registrations(folder_path)
+    available_regs = ["ALL"] + list(EXPECTED_FLEET)
 
     target_reg = st.sidebar.selectbox(
         "Aircraft Reg (or ALL)",
@@ -918,16 +1159,27 @@ def _safe_quit_xw_app(app):
         app.quit()
     except Exception as e:
         logger.warning("Error while closing Excel COM instance: %s", e)
+        try:
+            app.kill()
+        except Exception:
+            logger.exception("Could not terminate dedicated Excel instance")
 
 
 def open_wb_with_xlwings(app, file_path):
-    try:
-        wb = app.books.open(file_path, update_links=True, read_only=True)
-        app.calculate()
-        return wb
-    except Exception as e:
-        logger.error("Error opening %s via xlwings: %s", file_path, e)
-        return None
+    for attempt in range(2):
+        wb = None
+        try:
+            wb = app.books.open(file_path, update_links=True, read_only=True)
+            app.calculate()
+            return wb
+        except Exception as exc:
+            if wb is not None:
+                wb.close()
+            logger.exception("Workbook access failed: %s", file_path)
+            if attempt:
+                raise OSError(f"Cannot read workbook {file_path}") from exc
+            time.sleep(1)
+
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -1092,21 +1344,28 @@ def find_sheet_name(wb, wanted):
             return sh.name
     return None
 
-def get_sheet_dataframe(wb, sheet_name):
+def get_sheet_dataframe(wb, sheet_name, min_rows=1, min_cols=1):
     actual = find_sheet_name(wb, sheet_name)
     if actual is None:
-        logger.warning("Sheet '%s' not found in %s. Available: %s",
-                       sheet_name, getattr(wb, "fullname", "?"),
-                       [s.name for s in wb.sheets])
-        return pd.DataFrame()
+        raise ValueError(f"Missing required sheet: {sheet_name}")
     try:
-        data = wb.sheets[actual].used_range.value
-        if data:
-            return pd.DataFrame(data)
-    except Exception as e:
-        logger.error("Sheet '%s' could not be read from %s: %s",
-                     actual, getattr(wb, "fullname", "?"), e)
-    return pd.DataFrame()
+        frame = pd.DataFrame(wb.sheets[actual].used_range.value)
+    except Exception as exc:
+        raise ValueError(f"Cannot read sheet: {sheet_name}") from exc
+    if frame.empty or frame.isna().all().all():
+        raise ValueError(f"Empty sheet: {sheet_name}")
+    if len(frame) < min_rows or frame.shape[1] < min_cols:
+        raise ValueError(f"Incomplete layout in sheet: {sheet_name}")
+    return frame
+
+
+def finite_number(value):
+    try:
+        number = float(str(value).strip().replace(" ", "").replace(",", "."))
+    except (ValueError, TypeError):
+        return None
+    return number if math.isfinite(number) else None
+
 
 def calculate_est_remaining_days(row):
     fh = row.get("Remaining FH")
@@ -1137,22 +1396,22 @@ def calculate_est_remaining_days(row):
 
     return min(estimates) if estimates else ""
 
-def process_single_aircraft(excel_path, xw_app, fh_lim, fc_lim, days_lim, tci_base_folder=""):
+def process_single_aircraft(excel_path, xw_app, fh_lim, fc_lim, days_lim, expected_reg, tci_base_folder=""):
     results = []
     wb = open_wb_with_xlwings(xw_app, excel_path)
-    if not wb:
-        return "", 0, 0, pd.DataFrame()
-
     try:
-        df_checks_full = get_sheet_dataframe(wb, "Checks Follow-Up")
-        if not df_checks_full.empty and len(df_checks_full) >= 4:
-            ac_reg = str(df_checks_full.iloc[1, 3]).strip() if pd.notna(df_checks_full.iloc[1, 3]) else os.path.basename(excel_path)
-            cur_afh = clean_num(df_checks_full.iloc[3, 6]) or 0
-            cur_afc = clean_num(df_checks_full.iloc[3, 8]) or 0
-        else:
-            ac_reg = os.path.basename(excel_path)
-            cur_afh = 0
-            cur_afc = 0
+        df_checks_full = get_sheet_dataframe(wb, "Checks Follow-Up", 8, 15)
+        ac_reg = str(df_checks_full.iloc[1, 3]).strip().upper()
+        if ac_reg != expected_reg:
+            raise ValueError(f"Expected {expected_reg}; workbook registration is {ac_reg}")
+        fh = finite_number(df_checks_full.iloc[3, 6])
+        fc = finite_number(df_checks_full.iloc[3, 8])
+        if fh is None or fh < 0:
+            raise ValueError("Invalid current FH")
+        if fc is None or fc < 0 or not fc.is_integer():
+            raise ValueError("Invalid current FC")
+        cur_afh, cur_afc = round(fh), int(fc)
+        get_sheet_dataframe(wb, "LDND", 6, 7)
 
         written_dict = set()
 
@@ -1213,7 +1472,7 @@ def process_single_aircraft(excel_path, xw_app, fh_lim, fc_lim, days_lim, tci_ba
                             })
 
         def parse_oop_sheet(sheet_name, section_title):
-            df_oop_full = get_sheet_dataframe(wb, sheet_name)
+            df_oop_full = get_sheet_dataframe(wb, sheet_name, 6, 20)
             if not df_oop_full.empty and len(df_oop_full) > 6:
                 df_oop = df_oop_full.iloc[6:].reset_index(drop=True)
                 for idx, row in df_oop.iterrows():
@@ -1249,7 +1508,7 @@ def process_single_aircraft(excel_path, xw_app, fh_lim, fc_lim, days_lim, tci_ba
         parse_oop_sheet("Out Of Phase", "Out Of Phase")
         parse_oop_sheet("Base Maintenance Out Of Phase", "Base Maint OOP")
 
-        df_ad_full = get_sheet_dataframe(wb, "AD")
+        df_ad_full = get_sheet_dataframe(wb, "AD", 6, 13)
         if not df_ad_full.empty and len(df_ad_full) > 6:
             df_ad = df_ad_full.iloc[6:].reset_index(drop=True)
             for idx, row in df_ad.iterrows():
@@ -1273,119 +1532,106 @@ def process_single_aircraft(excel_path, xw_app, fh_lim, fc_lim, days_lim, tci_ba
                             "File Path": excel_path
                         })
 
-        if tci_base_folder and os.path.exists(tci_base_folder):
+        if tci_base_folder:
+            dirs = [os.path.join(tci_base_folder, name) for name in os.listdir(tci_base_folder)
+                    if ac_reg in name.upper() and os.path.isdir(os.path.join(tci_base_folder, name))]
+            files = [os.path.join(directory, name) for directory in dirs for name in os.listdir(directory)
+                     if not name.startswith("~") and "TCI UPDATING" in name.upper()
+                     and name.lower().endswith((".xlsx", ".xlsm", ".xls"))]
+            if len(files) != 1:
+                raise ValueError(f"Expected one TCI updating workbook in {tci_base_folder}; found {len(files)}")
+            wb_tci = open_wb_with_xlwings(xw_app, files[0])
             try:
-                for sub in os.listdir(tci_base_folder):
-                    if ac_reg in sub and os.path.isdir(os.path.join(tci_base_folder, sub)):
-                        tci_dir = os.path.join(tci_base_folder, sub)
-                        tci_files = glob.glob(os.path.join(tci_dir, "*TCI UPDATING*.xls*"))
-                        if tci_files:
-                            wb_tci = open_wb_with_xlwings(xw_app, tci_files[0])
-                            if wb_tci:
-                                df_tci = get_sheet_dataframe(wb_tci, wb_tci.sheets[0].name)
-                                wb_tci.close()
+                df_tci = get_sheet_dataframe(wb_tci, wb_tci.sheets[0].name, 1, 19)
+            except Exception as exc:
+                raise ValueError(f"Cannot read TCI data: {files[0]}") from exc
+            finally:
+                wb_tci.close()
 
-                                if not df_tci.empty:
-                                    curr_task, curr_desc, curr_pn, curr_sn = "", "", "", ""
-                                    for idx in range(1, len(df_tci)):
-                                        row = df_tci.iloc[idx]
-                                        val_a    = str(row.iloc[0]).strip() if len(row) > 0 and pd.notna(row.iloc[0]) else ""
-                                        val_desc = str(row.iloc[2]).strip() if len(row) > 2 and pd.notna(row.iloc[2]) else ""
-                                        val_pn   = clean_code_str(row.iloc[3]) if len(row) > 3 and pd.notna(row.iloc[3]) else ""
-                                        val_sn   = clean_code_str(row.iloc[4]) if len(row) > 4 and pd.notna(row.iloc[4]) else ""
+            curr_task, curr_desc, curr_pn, curr_sn = "", "", "", ""
+            for idx in range(1, len(df_tci)):
+                row = df_tci.iloc[idx]
+                val_a    = str(row.iloc[0]).strip() if len(row) > 0 and pd.notna(row.iloc[0]) else ""
+                val_desc = str(row.iloc[2]).strip() if len(row) > 2 and pd.notna(row.iloc[2]) else ""
+                val_pn   = clean_code_str(row.iloc[3]) if len(row) > 3 and pd.notna(row.iloc[3]) else ""
+                val_sn   = clean_code_str(row.iloc[4]) if len(row) > 4 and pd.notna(row.iloc[4]) else ""
 
-                                        if val_a:    curr_task = val_a
-                                        if val_desc: curr_desc = val_desc
-                                        if val_pn:   curr_pn   = val_pn
-                                        if val_sn:   curr_sn   = val_sn
+                if val_a:    curr_task = val_a
+                if val_desc: curr_desc = val_desc
+                if val_pn:   curr_pn   = val_pn
+                if val_sn:   curr_sn   = val_sn
 
-                                        if not curr_task:
-                                            continue
+                if not curr_task:
+                    continue
 
-                                        raw_days = row.iloc[16] if len(row) > 16 and pd.notna(row.iloc[16]) else ""
-                                        raw_fh   = row.iloc[17] if len(row) > 17 and pd.notna(row.iloc[17]) else ""
-                                        raw_fc   = row.iloc[18] if len(row) > 18 and pd.notna(row.iloc[18]) else ""
+                raw_days = row.iloc[16] if len(row) > 16 and pd.notna(row.iloc[16]) else ""
+                raw_fh   = row.iloc[17] if len(row) > 17 and pd.notna(row.iloc[17]) else ""
+                raw_fc   = row.iloc[18] if len(row) > 18 and pd.notna(row.iloc[18]) else ""
 
-                                        if str(raw_days).startswith("#"): raw_days = ""
-                                        if str(raw_fh).startswith("#"): raw_fh = ""
-                                        if str(raw_fc).startswith("#"): raw_fc = ""
+                rem_fh = finite_number(raw_fh)
+                rem_fc = finite_number(raw_fc)
 
-                                        rem_fh = None
-                                        try:
-                                            clean_fh = float(str(raw_fh).replace(" ", "").replace(",", ".")) if str(raw_fh).strip() else 0.0
-                                        except ValueError:
-                                            clean_fh = 0.0
+                rem_days = None
+                if isinstance(raw_days, (datetime, pd.Timestamp)):
+                    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                    rem_days = (raw_days.replace(tzinfo=None) - today).days
+                elif isinstance(raw_days, str) and any(c in raw_days for c in ["-", "/", "."]) and len(raw_days.strip()) >= 8:
+                    d_val = pd.to_datetime(raw_days, errors='coerce')
+                    if pd.notna(d_val):
+                        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                        rem_days = (d_val - today).days
+                    else:
+                        rem_days = clean_num(raw_days)
+                elif str(raw_days).strip() != "":
+                    rem_days = clean_num(raw_days)
 
-                                        if clean_fh > 0:
-                                            rem_fh = round(clean_fh, 2)
+                if rem_fh is None and rem_fc is None and rem_days is None:
+                    continue
 
-                                        rem_fc = None
-                                        try:
-                                            clean_fc = float(str(raw_fc).replace(" ", "").replace(",", ".")) if str(raw_fc).strip() else 0.0
-                                        except ValueError:
-                                            clean_fc = 0.0
-
-                                        if clean_fc > 0:
-                                            rem_fc = round(clean_fc, 2)
-
-                                        rem_days = None
-                                        if isinstance(raw_days, (datetime, pd.Timestamp)):
-                                            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-                                            rem_days = (raw_days.replace(tzinfo=None) - today).days
-                                        elif isinstance(raw_days, str) and any(c in raw_days for c in ["-", "/", "."]) and len(raw_days.strip()) >= 8:
-                                            d_val = pd.to_datetime(raw_days, errors='coerce')
-                                            if pd.notna(d_val):
-                                                today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-                                                rem_days = (d_val - today).days
-                                            else:
-                                                rem_days = clean_num(raw_days)
-                                        elif str(raw_days).strip() != "":
-                                            rem_days = clean_num(raw_days)
-
-                                        if rem_fh is None and rem_fc is None and rem_days is None:
-                                            continue
-
-                                        trigger = get_triggers(rem_fh, rem_fc, rem_days, fh_lim, fc_lim, days_lim)
-                                        if trigger:
-                                            results.append({
-                                                "Reg": ac_reg,
-                                                "Section": "TCI",
-                                                "Task": curr_task,
-                                                "Description": curr_desc,
-                                                "PN": curr_pn,
-                                                "SN": curr_sn,
-                                                "Interval FH": "",
-                                                "Interval FC": "",
-                                                "Interval Days": "",
-                                                "Remaining FH": rem_fh if rem_fh is not None else "",
-                                                "Remaining FC": rem_fc if rem_fc is not None else "",
-                                                "Remaining Days": rem_days if rem_days is not None else "",
-                                                "Trigger": trigger,
-                                                "Priority": get_priority(rem_fh, rem_fc, rem_days),
-                                                "File Path": excel_path
-                                            })
-            except Exception as e:
-                logger.error("Error processing TCI for %s: %s", ac_reg, e)
+                trigger = get_triggers(rem_fh, rem_fc, rem_days, fh_lim, fc_lim, days_lim)
+                if trigger:
+                    results.append({
+                        "Reg": ac_reg,
+                        "Section": "TCI",
+                        "Task": curr_task,
+                        "Description": curr_desc,
+                        "PN": curr_pn,
+                        "SN": curr_sn,
+                        "Interval FH": "",
+                        "Interval FC": "",
+                        "Interval Days": "",
+                        "Remaining FH": rem_fh if rem_fh is not None else "",
+                        "Remaining FC": rem_fc if rem_fc is not None else "",
+                        "Remaining Days": rem_days if rem_days is not None else "",
+                        "Trigger": trigger,
+                        "Priority": get_priority(rem_fh, rem_fc, rem_days),
+                        "File Path": excel_path
+                    })
 
     finally:
         wb.close()
 
     return ac_reg, cur_afh, cur_afc, pd.DataFrame(results)
 
+class AircraftExportError(ValueError):
+    def __init__(self, reg, path, reason):
+        self.reg = reg
+        super().__init__(f"{reg}: {reason} ({path})")
+
+
 def fetch_ldnd_export_data(selected_df):
     export_rows = []
     grouped_tasks = selected_df.groupby("File Path")
 
     xw_app = xw.App(visible=False, add_book=False)
-    xw_app.display_alerts = False
-    xw_app.screen_updating = False
-
     try:
+        xw_app.display_alerts = False
+        xw_app.screen_updating = False
         amp_lookup = {}
         if os.path.exists(AMP_FILE_PATH):
             try:
                 wb_amp = open_wb_with_xlwings(xw_app, AMP_FILE_PATH)
-                if wb_amp:
+                try:
                     for sheet_obj in wb_amp.sheets:
                         df_amp = get_sheet_dataframe(wb_amp, sheet_obj.name)
                         if not df_amp.empty and df_amp.shape[1] > 20:
@@ -1405,18 +1651,21 @@ def fetch_ldnd_export_data(selected_df):
                                     if not amp_lookup[key]["skill_code"] and skill_code:
                                         amp_lookup[key]["skill_code"] = skill_code
                         
+                finally:
                     wb_amp.close()
             except Exception as e:
-                logger.error("Error reading AMP file (%s): %s", AMP_FILE_PATH, e)
+                raise ValueError(f"Cannot read AMP data: {AMP_FILE_PATH}") from e
 
         for file_path, group in grouped_tasks:
-            wb = open_wb_with_xlwings(xw_app, file_path)
-            if not wb:
-                continue
-
+            reg = group["Reg"].iloc[0]
+            wb = None
             try:
+                wb = open_wb_with_xlwings(xw_app, file_path)
+                checks = get_sheet_dataframe(wb, "Checks Follow-Up", 8, 15)
+                if str(checks.iloc[1, 3]).strip().upper() != reg:
+                    raise ValueError("Workbook registration changed")
                 ldnd_lookup = {}
-                df_ldnd_full = get_sheet_dataframe(wb, "LDND")
+                df_ldnd_full = get_sheet_dataframe(wb, "LDND", 6, 7)
                 if not df_ldnd_full.empty and len(df_ldnd_full) > 6:
                     df_ldnd = df_ldnd_full.iloc[6:].reset_index(drop=True)
                     for _, r_ldnd in df_ldnd.iterrows():
@@ -1468,7 +1717,7 @@ def fetch_ldnd_export_data(selected_df):
                             "Is Parent": True
                         })
 
-                        df_check_tab = get_sheet_dataframe(wb, sheet_match)
+                        df_check_tab = get_sheet_dataframe(wb, sheet_match, 6, 7)
                         if not df_check_tab.empty and len(df_check_tab) >= 7:
                             df_check_rows = df_check_tab.iloc[6:].reset_index(drop=True)
                             for _, r_tab in df_check_rows.iterrows():
@@ -1519,8 +1768,11 @@ def fetch_ldnd_export_data(selected_df):
                             "Is Parent": False
                         })
 
+            except Exception as exc:
+                raise AircraftExportError(reg, file_path, exc) from exc
             finally:
-                wb.close()
+                if wb is not None:
+                    wb.close()
 
     finally:
         _safe_quit_xw_app(xw_app)
@@ -1554,6 +1806,11 @@ def generate_single_sheet_excel(df, sheet_name):
         df.to_excel(writer, sheet_name=sheet_name, index=False)
         
         worksheet = writer.sheets[sheet_name]
+        if sheet_name == "Selected Tasks" and "Description" in df.columns:
+            description_col = df.columns.get_loc("Description") + 1
+            for (cell,) in worksheet.iter_rows(min_row=2, min_col=description_col, max_col=description_col):
+                if cell.data_type == "f":
+                    cell.data_type = "s"
         if sheet_name == "BOW" and "Workpackage" in df.columns:
             # Workpackage numbers are identifiers, not Excel formulas.
             workpackage_col = df.columns.get_loc("Workpackage") + 1
@@ -1816,6 +2073,7 @@ def get_saved_reports_list():
                     "file_path": fpath,
                     "report_type": meta.get("report_type", "Excel Work Package"),
                     "planned_date": format_planned_date(meta.get("planned_date")),
+                    "planned_date_iso": meta.get("planned_date"),
                     "created_by": meta.get("created_by", current_user),
                     "created_at": meta.get("created_at", mod_time),
                     "total_tasks": total_tasks,
@@ -2074,7 +2332,7 @@ def save_report(file_bytes, filename, report_type, user_email=None, *, planned_d
     sanitized first (see sanitize_filename) so it can never contain path
     separators or '..' segments that would let it write outside SAVED_DIR.
     """
-    if report_type in ("Selected Tasks", "BOW") and planned_date is None:
+    if report_type in ("Selected Tasks", "BOW", "Manual Upload") and planned_date is None:
         return False, "Select a Planned Date before saving the report."
 
     clean_filename = sanitize_filename(filename, fallback=f"Report_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
@@ -2159,6 +2417,26 @@ def rename_saved_report(old_filename, new_filename):
 # ==========================================
 # REPORT PUBLISH / RECALL HELPERS
 # ==========================================
+def update_draft_planned_date(file_path, planned_date):
+    if planned_date is None:
+        return False, "Select a Planned Date."
+    meta_path = file_path + ".json"
+    try:
+        if not os.path.isfile(file_path):
+            return False, "This report no longer exists."
+        meta = {}
+        if os.path.exists(meta_path):
+            with open(meta_path, "r") as mf:
+                meta = json.load(mf)
+        if meta.get("published_to_production") or meta.get("sent_to_records"):
+            return False, "Only draft or recalled reports can have their Planned Date changed."
+        meta["planned_date"] = planned_date.isoformat()
+        write_json_atomic(meta_path, meta)
+        return True, "Planned Date updated."
+    except (OSError, ValueError) as exc:
+        return False, f"Could not update Planned Date: {exc}"
+
+
 def publish_report_to_production(file_path: str, user_email: str):
     """
     Marks a saved report as published to Production by setting the
@@ -2336,6 +2614,16 @@ now_dt = datetime.now()
 date_str = now_dt.strftime("%d-%b-%Y").upper()
 julian_str = now_dt.strftime("%y%j")
 
+date_panel_background = "#193B55" if christmas_theme_enabled else "linear-gradient(to right, #ffffff, #f8fafc)"
+date_panel_label = "#8BD5F5" if christmas_theme_enabled else "#64748b"
+date_panel_value = "#F5F8FF" if christmas_theme_enabled else "#0f172a"
+date_panel_border = "#49647B" if christmas_theme_enabled else "#cbd5e1"
+date_panel_accent = "#49647B" if christmas_theme_enabled else "#0284c7"
+date_panel_edge = "#49647B" if christmas_theme_enabled else "#f1f5f9"
+date_panel_refresh_background = "#8BD5F5" if christmas_theme_enabled else "#ffffff"
+date_panel_refresh_text = "#081B33" if christmas_theme_enabled else "#0f172a"
+date_panel_refresh_hover = "#BDEBFF" if christmas_theme_enabled else "#f8fafc"
+
 
 html_code = f"""
 <!DOCTYPE html>
@@ -2348,26 +2636,26 @@ html_code = f"""
         .banner {{
             display: flex; justify-content: space-between; align-items: center; 
             padding: 10px 18px; margin-bottom: 2px;
-            background: linear-gradient(to right, #ffffff, #f8fafc);
-            border-radius: 8px; border-left: 4px solid #0284c7;
+            background: {date_panel_background};
+            border-radius: 8px; border-left: 4px solid {date_panel_accent};
             box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;
+            border-top: 1px solid {date_panel_edge}; border-right: 1px solid {date_panel_edge}; border-bottom: 1px solid {date_panel_edge};
         }}
         .left-items {{ display: flex; align-items: center; gap: 8px; }}
         .right-items {{ display: flex; align-items: center; gap: 24px; }}
         .item {{ display: flex; align-items: center; gap: 8px; }}
         .icon {{ font-size: 1.1rem; }}
-        .label {{ font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }}
-        .value {{ font-family: monospace; font-size: 1rem; font-weight: 600; color: #0f172a; }}
-        .divider {{ width: 1px; height: 24px; background-color: #cbd5e1; }}
+        .label {{ font-size: 0.75rem; color: {date_panel_label}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }}
+        .value {{ font-family: monospace; font-size: 1rem; font-weight: 600; color: {date_panel_value}; }}
+        .divider {{ width: 1px; height: 24px; background-color: {date_panel_border}; }}
         .refresh-btn {{
-            background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; 
+            background: {date_panel_refresh_background}; border: 1px solid {date_panel_border}; color: {date_panel_refresh_text}; 
             padding: 6px 14px; border-radius: 6px; cursor: pointer; 
             font-family: 'Inter', sans-serif; font-weight: 600; font-size: 0.85rem;
             display: flex; align-items: center; gap: 6px;
             transition: all 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,0.05);
         }}
-        .refresh-btn:hover {{ background: #f8fafc; border-color: #94a3b8; transform: translateY(-1px); }}
+        .refresh-btn:hover {{ background: {date_panel_refresh_hover}; border-color: {date_panel_border}; transform: translateY(-1px); }}
         .refresh-btn:active {{ transform: translateY(0); box-shadow: none; }}
     </style>
 </head>
@@ -2513,66 +2801,71 @@ with tab1:
             st.session_state.preview_df = None
             st.session_state.export_mode = None
 
-            if not os.path.exists(folder_path):
-                st.error(f"The root folder path specified does not exist: {folder_path}")
-            else:
-                all_results = []
-                aircraft_stats = []
-
-                xw_app = xw.App(visible=False, add_book=False)
-                xw_app.display_alerts = False
-                xw_app.screen_updating = False
-
-                try:
-                    with st.spinner("Processing fleet files..."):
-                        for root, dirs, files in os.walk(folder_path):
-                            folder_name = os.path.basename(root).upper()
-                        
-                            if target_reg == "ALL" or target_reg in folder_name:
-                                for file in files:
-                                    file_upper = file.upper()
-                                    if (file_upper.endswith((".XLSX", ".XLSM", ".XLS")) 
-                                        and not file.startswith("~$") 
-                                        and "MASTER" not in file_upper):
-                                    
-                                        file_p = os.path.join(root, file)
-                                        try:
-                                            reg, afh, afc, df_res = process_single_aircraft(
-                                                file_p, xw_app, fh_limit, fc_limit, days_limit, tci_path_input
-                                            )
-                                        except Exception as e:
-                                            # One bad/corrupted workbook shouldn't abort the whole
-                                            # fleet scan - log it and keep going with the rest.
-                                            logger.error("Failed to process %s: %s", file_p, e)
-                                            st.warning(f"⚠️ Skipped '{file}' - could not be processed. See logs for details.")
-                                            continue
-
-                                        if reg and "MASTER" not in reg.upper():
-                                            aircraft_stats.append({"Aircraft Reg": reg, "Updated AFH": afh, "Updated AFC": afc})
-                                            if not df_res.empty:
-                                                all_results.append(df_res)
-                                            break
-                finally:
-                    _safe_quit_xw_app(xw_app)
-
+            expected = EXPECTED_FLEET if target_reg == "ALL" else (target_reg,)
+            st.session_state.review_complete = False
+            st.session_state.all_results = []
+            st.session_state.aircraft_stats = []
+            st.session_state.pop("main_task_editor", None)
+            all_results = []
+            stats = []
+            with st.spinner("Processing fleet files..."):
+                for reg in expected:
+                    path = os.path.join(folder_path, reg.removeprefix("SU-"))
+                    app = None
+                    try:
+                        for attempt in range(2):
+                            try:
+                                path = select_ldnd_workbook(folder_path, reg)
+                                modified = datetime.fromtimestamp(os.path.getmtime(path))
+                                break
+                            except OSError:
+                                if attempt:
+                                    raise
+                                time.sleep(1)
+                        app = xw.App(visible=False, add_book=False)
+                        app.display_alerts = False
+                        app.screen_updating = False
+                        _, afh, afc, rows = process_single_aircraft(
+                            path, app, fh_limit, fc_limit, days_limit, reg, tci_path_input)
+                        stats.append({"Aircraft Reg": reg, "Updated AFH": afh, "Updated AFC": afc,
+                                      "Modified": modified.strftime("%Y-%m-%d %H:%M")})
+                        if not rows.empty:
+                            all_results.append(rows)
+                    except Exception as exc:
+                        logger.exception("Fleet Review failed for %s (%s)", reg, path)
+                        stats.append({"Aircraft Reg": reg, "Error": str(exc)})
+                    finally:
+                        if app is not None:
+                            _safe_quit_xw_app(app)
+            st.session_state.aircraft_stats = stats
+            st.session_state.review_complete = not any("Error" in item for item in stats)
+            if st.session_state.review_complete:
                 st.session_state.all_results = all_results
-                st.session_state.aircraft_stats = aircraft_stats
 
         if st.session_state.aircraft_stats:
             st.subheader("✈️ Active Fleet Status Overview")
+            total = len(st.session_state.aircraft_stats)
+            failed = sum("Error" in item for item in st.session_state.aircraft_stats)
+            st.caption(f"Expected: {total} | Successfully processed: {total - failed} | Failed: {failed}")
+            if not st.session_state.get("review_complete"):
+                st.error("INCOMPLETE - reports are blocked. Resolve the errors and rerun Fleet Review.")
             cols = st.columns(min(len(st.session_state.aircraft_stats), 4))
             for i, stat in enumerate(st.session_state.aircraft_stats):
                 with cols[i % 4]:
+                    if "Error" in stat:
+                        st.error(f"{stat['Aircraft Reg']} - FAILED: {stat['Error']}")
+                        continue
                     st.markdown(f"""
                         <div class="metric-card">
                             <div class="metric-title">AIRCRAFT REGISTRATION</div>
                             <div class="metric-value">{stat['Aircraft Reg']}</div>
                             <div class="metric-sub">⏱️ {stat['Updated AFH']:,} FH &nbsp;|&nbsp; 🔄 {stat['Updated AFC']:,} FC</div>
+                            <div class="metric-sub">Workbook modified: {stat.get('Modified', 'Unknown')}</div>
                         </div>
                     """, unsafe_allow_html=True)
             st.write("")
 
-        if st.session_state.all_results:
+        if st.session_state.get("review_complete") and st.session_state.all_results:
             final_df = pd.concat(st.session_state.all_results, ignore_index=True)
 
             interval_cols = ["Interval FH", "Interval FC", "Interval Days"]
@@ -2744,20 +3037,24 @@ with tab1:
                     disabled=selected_rows.empty
                 )
 
-            if btn_export_selected:
-                with st.spinner("Opening source file(s) and generating Selected Tasks report..."):
-                    st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
-                    st.session_state.export_mode = "SELECTED"
-                    if not st.session_state.preview_df.empty:
-                        show_toast(f"Generated preview for {len(st.session_state.preview_df)} selected tasks", icon="📊")
-
-            if btn_export_bow:
+            if btn_export_selected or btn_export_bow:
+                st.session_state.preview_df = None
+                st.session_state.export_mode = None
                 st.session_state.pop("bow_workpackage_number", None)
-                with st.spinner("Opening check sheet(s) and generating expanded BOW report..."):
-                    st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
-                    st.session_state.export_mode = "BOW"
+                try:
+                    with st.spinner("Reading source workbooks for export..."):
+                        st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
+                    st.session_state.export_mode = "BOW" if btn_export_bow else "SELECTED"
+                except Exception as exc:
+                    logger.exception("Export failed for %s", selected_rows[["Reg", "File Path"]].drop_duplicates())
+                    st.session_state.review_complete = False
+                    st.session_state.all_results = []
+                    for item in st.session_state.aircraft_stats:
+                        if not isinstance(exc, AircraftExportError) or item["Aircraft Reg"] == exc.reg:
+                            item["Error"] = f"Export validation failed: {exc}"
+                    st.rerun()
 
-        if st.session_state.preview_df is not None and st.session_state.export_mode:
+        if st.session_state.get("review_complete") and st.session_state.preview_df is not None and st.session_state.export_mode:
             date_str = datetime.now().strftime("%d-%m-%y")
 
             # --- SELECTED TASKS SECTION ---
@@ -2774,6 +3071,7 @@ with tab1:
                     use_container_width=True,
                     hide_index=True,
                     column_config={
+                        "Description": st.column_config.TextColumn("Description"),
                         "Trade Skill": st.column_config.SelectboxColumn(
                             "Trade Skill",
                             help="Assigned license skill for task execution",
@@ -2781,7 +3079,7 @@ with tab1:
                             required=True
                         )
                     },
-                    disabled=[c for c in selected_display_df.columns if c != "Trade Skill"]
+                    disabled=[c for c in selected_display_df.columns if c not in {"Description", "Trade Skill"}]
                 )
 
                 edited_preview_df["Parsed MH"] = edited_preview_df["Man Hours"].apply(parse_mh_to_float)
@@ -2968,7 +3266,7 @@ with tab1:
                             st.error(msg)
                             show_toast(f"❌ {msg}", icon="⚠️")
 
-        elif not st.session_state.all_results and run_button:
+        elif st.session_state.get("review_complete") and not st.session_state.all_results and run_button:
             st.info("No maintenance checks due within the specified thresholds.")
 
         # ==========================================
@@ -2981,6 +3279,9 @@ with tab1:
             if uploaded_file is not None:
                 default_name = uploaded_file.name.replace(".xlsx", "")
                 custom_name = st.text_input("Report Name:", value=default_name)
+                upload_date = st.date_input(
+                    "Planned Date", value=None, format="DD-MM-YYYY", key=f"upload_date_{uploaded_file.file_id}"
+                )
                 
                 if st.button("💾 Save Uploaded Report", type="primary"):
                     if not custom_name.strip():
@@ -2991,7 +3292,8 @@ with tab1:
                         file_bytes = io.BytesIO(uploaded_file.getvalue())
                         current_user_email = st.session_state.get("user_email", "System")
                         # Use 'Manual Upload' as the report type
-                        ok, msg = save_report(file_bytes, custom_name, "Manual Upload", user_email=current_user_email)
+                        ok, msg = save_report(file_bytes, custom_name, "Manual Upload",
+                                              user_email=current_user_email, planned_date=upload_date)
                         if ok:
                             trigger_toast_and_rerun("✅ File uploaded and saved to My Saved Reports!", icon="✅")
                         else:
@@ -3065,6 +3367,20 @@ with tab1:
                     first_compliance_recorded = bool(rep_row.get("production_first_compliance_at", ""))
                     can_recall = is_admin_tab1 or (is_creator_tab1 and not first_compliance_recorded)
                     can_edit = is_admin_tab1 or is_creator_tab1
+
+                    if can_edit and not is_published:
+                        with col_info, st.popover("Change Planned Date", key=f"edit_date_{rep_name}"):
+                            current_date = pd.to_datetime(rep_row["planned_date_iso"], errors="coerce")
+                            new_date = st.date_input(
+                                "Planned Date", value=current_date.date() if pd.notna(current_date) else None,
+                                format="DD-MM-YYYY", key=f"draft_date_{rep_name}_{rep_row['planned_date']}"
+                            )
+                            if st.button("Save Planned Date", key=f"save_date_{rep_name}"):
+                                ok, msg = update_draft_planned_date(rep_path, new_date)
+                                if ok:
+                                    trigger_toast_and_rerun(msg, icon="✅")
+                                else:
+                                    st.error(msg)
 
                     with col_pub:
                         if not is_published:
@@ -3919,6 +4235,13 @@ with tab_records:
                             use_container_width=True,
                             key=f"rec_no_del_{_rec_name}"
                         )
+
+# Temporary seasonal footer; exported files and work packages are unaffected.
+if christmas_theme_enabled:
+    st.markdown(
+        "<div style='text-align:center; margin:2rem 0 .5rem; color:#8BD5F5; font-size:.85rem; border-top:1px solid #49647B; padding-top:.75rem;'>✈️ ❄️ Warm holiday wishes to the Maintenance &amp; Engineering Team ❄️ ✈️</div>",
+        unsafe_allow_html=True,
+    )
 
 # Ensure any trailing queued toast is displayed at the end of the run
 display_pending_toasts()

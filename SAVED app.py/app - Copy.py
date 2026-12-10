@@ -4,7 +4,7 @@ import re
 import logging
 import pandas as pd
 import streamlit as st
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import xlwings as xw
 import math
 import io
@@ -1527,8 +1527,7 @@ def fetch_ldnd_export_data(selected_df):
 
     return pd.DataFrame(export_rows)
 
-def build_bow_dataframe(export_df):
-    julian_5_digit = datetime.now().strftime("%y%j")
+def build_bow_dataframe(export_df, workpackage_number):
     bow_rows = []
 
     filtered_df = export_df
@@ -1540,15 +1539,14 @@ def build_bow_dataframe(export_df):
         reg_no_su = full_reg.replace("SU-", "").replace("su-", "").strip()
         task_number = str(row.get("TASK Number", "")).strip()
 
-        formatted_code = f"A320-MSC/{reg_no_su}/{julian_5_digit}/1"
-
         bow_rows.append({
             "A/C": reg_no_su,
             "Event/Description": task_number,
-            "W/O-Flags": formatted_code
+            "Workpackage": workpackage_number,
+            "W/O-Flags": ""
         })
 
-    return pd.DataFrame(bow_rows)
+    return pd.DataFrame(bow_rows, columns=["A/C", "Event/Description", "Workpackage", "W/O-Flags"])
 
 def generate_single_sheet_excel(df, sheet_name):
     buffer = io.BytesIO()
@@ -1556,6 +1554,11 @@ def generate_single_sheet_excel(df, sheet_name):
         df.to_excel(writer, sheet_name=sheet_name, index=False)
         
         worksheet = writer.sheets[sheet_name]
+        if sheet_name == "BOW" and "Workpackage" in df.columns:
+            # Workpackage numbers are identifiers, not Excel formulas.
+            workpackage_col = df.columns.get_loc("Workpackage") + 1
+            for row_number in range(2, len(df) + 2):
+                worksheet.cell(row=row_number, column=workpackage_col).data_type = "s"
         
         if not df.empty:
             max_row = len(df) + 1
@@ -1670,6 +1673,16 @@ def clean_code_str(val):
 # ==========================================
 def get_current_user_email():
     return st.session_state.get("user_email", "System")
+
+def format_planned_date(value):
+    """Format a stored planned date for display without changing the sidecar."""
+    if not value:
+        return "—"
+    try:
+        return date.fromisoformat(value).strftime("%d-%b-%Y").upper()
+    except (TypeError, ValueError):
+        return value
+
 
 def get_saved_reports_list():
     """Scans SAVED_DIR for Excel reports and calculates task compliance, B1/B2, and Total Hours metadata."""
@@ -1802,6 +1815,7 @@ def get_saved_reports_list():
                     "filename": meta.get("filename", fname),
                     "file_path": fpath,
                     "report_type": meta.get("report_type", "Excel Work Package"),
+                    "planned_date": format_planned_date(meta.get("planned_date")),
                     "created_by": meta.get("created_by", current_user),
                     "created_at": meta.get("created_at", mod_time),
                     "total_tasks": total_tasks,
@@ -1841,6 +1855,7 @@ def get_saved_reports_list():
 
 def save_task_compliance(file_path, edited_df, current_user_email):
     """Saves row-by-row task compliance edits and man hours to the JSON sidecar metadata file."""
+    today = datetime.now().date()
     meta_path = file_path + ".json"
     meta_data = {}
 
@@ -1885,10 +1900,20 @@ def save_task_compliance(file_path, edited_df, current_user_email):
         if raw_date and pd.notna(raw_date) and str(raw_date).strip() != "":
             selected_date_str = str(raw_date).split(" ")[0]
         else:
-            selected_date_str = datetime.now().strftime("%Y-%m-%d") if (is_done or is_deferred) else ""
+            selected_date_str = today.isoformat() if (is_done or is_deferred) else ""
         done_date_str = selected_date_str if is_done else ""
 
         prev_meta = get_task_meta(existing_tasks, row, idx)
+        # Leave previously recorded dates intact when saving other tasks.
+        if is_done and not (
+            as_bool(prev_meta.get("done", False)) and done_date_str == prev_meta.get("done_date")
+        ):
+            try:
+                completion_date = date.fromisoformat(done_date_str)
+            except ValueError:
+                return False, f"Enter a valid completion date for task {task_id}."
+            if completion_date > today:
+                return False, f"Completion date for task {task_id} cannot be in the future."
         if as_bool(prev_meta.get("deferred", False)):
             is_deferred = True
             defer_reason = str(prev_meta.get("defer_reason", "")).strip()
@@ -2043,12 +2068,15 @@ def delete_saved_report(filename, file_path):
         logger.error("Failed to delete file %s: %s", file_path, e)
         return False, f"Failed to delete file: {str(e)}"
 
-def save_report(file_bytes, filename, report_type, user_email=None):
+def save_report(file_bytes, filename, report_type, user_email=None, *, planned_date=None):
     """
     Saves an in-memory report to SAVED_DIR. The user-supplied `filename` is
     sanitized first (see sanitize_filename) so it can never contain path
     separators or '..' segments that would let it write outside SAVED_DIR.
     """
+    if report_type in ("Selected Tasks", "BOW") and planned_date is None:
+        return False, "Select a Planned Date before saving the report."
+
     clean_filename = sanitize_filename(filename, fallback=f"Report_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
     if not clean_filename.lower().endswith(".xlsx"):
         clean_filename += ".xlsx"
@@ -2073,6 +2101,7 @@ def save_report(file_bytes, filename, report_type, user_email=None):
         meta_data = {
             "filename": clean_filename,
             "report_type": report_type,
+            "planned_date": planned_date.isoformat() if planned_date is not None else "",
             "created_by": actual_user,
             "created_at": created_time,
             "file_path": file_path,
@@ -2196,7 +2225,7 @@ def recall_report_from_production(file_path: str, user_email: str, user_role: st
 def send_report_to_records(file_path: str, user_email: str):
     """
     Marks a fully-compliant report as officially submitted to the Records archive.
-    Only reports where is_fully_compliant == True can be sent to Records.
+    Only reports with saved compliance for every task can be sent to Records.
     The flag `sent_to_records` is immutable once set (admin-delete only).
     """
     meta_path = file_path + ".json"
@@ -2214,8 +2243,8 @@ def send_report_to_records(file_path: str, user_email: str):
         if as_bool(task.get("done", False)) or as_bool(task.get("deferred", False))
     )
     total_count = int(meta_data.get("total_tasks_count", len(tasks_meta)))
-    if not meta_data.get("is_fully_compliant", False) and resolved_count < total_count:
-        return False, "All tasks must be completed or deferred before sending to Records."
+    if total_count <= 0 or resolved_count != total_count:
+        return False, "Save compliance progress for all tasks before sending to Records."
     if any(
         as_bool(task.get("deferred", False))
         and not str(task.get("defer_reason", "") or "").strip()
@@ -2275,6 +2304,7 @@ def get_records_reports():
             "filename": meta.get("filename", fname),
             "file_path": fpath,
             "report_type": meta.get("report_type", "Work Package"),
+            "planned_date": format_planned_date(meta.get("planned_date")),
             "created_by": meta.get("created_by", ""),
             "created_at": meta.get("created_at", ""),
             "final_completion_date": meta.get("final_completion_date", ""),
@@ -2722,11 +2752,10 @@ with tab1:
                         show_toast(f"Generated preview for {len(st.session_state.preview_df)} selected tasks", icon="📊")
 
             if btn_export_bow:
+                st.session_state.pop("bow_workpackage_number", None)
                 with st.spinner("Opening check sheet(s) and generating expanded BOW report..."):
                     st.session_state.preview_df = fetch_ldnd_export_data(selected_rows)
                     st.session_state.export_mode = "BOW"
-                    if not st.session_state.preview_df.empty:
-                        show_toast("BOW report preview generated successfully", icon="📄")
 
         if st.session_state.preview_df is not None and st.session_state.export_mode:
             date_str = datetime.now().strftime("%d-%m-%y")
@@ -2826,8 +2855,15 @@ with tab1:
                 with col_sv, st.popover("💾 Save As to Portal History", use_container_width=True, key=f"popover_sel_{st.session_state.popover_key_sel}"):
                     st.markdown("### Save Report")
                     custom_name = st.text_input("Saved File Name:", value=default_filename, key="save_as_sel_name")
+                    planned_date = st.date_input(
+                        "Planned Date", value=None, format="DD-MM-YYYY",
+                        key=f"planned_date_sel_{st.session_state.popover_key_sel}"
+                    )
                     if st.button("Confirm Save", type="primary", use_container_width=True, key="btn_confirm_save_sel"):
-                        ok, msg = save_report(excel_data, custom_name, "Selected Tasks", st.session_state.get("user_email"))
+                        ok, msg = save_report(
+                            excel_data, custom_name, "Selected Tasks", st.session_state.get("user_email"),
+                            planned_date=planned_date
+                        )
                         if ok:
                             st.session_state.popover_key_sel += 1
                             trigger_toast_and_rerun(f"✅ {msg}", icon="💾")
@@ -2836,16 +2872,25 @@ with tab1:
                             show_toast(f"❌ {msg}", icon="⚠️")
 
             # --- BOW SECTION ---
-            elif st.session_state.export_mode == "BOW":
+            workpackage_number = ""
+            if st.session_state.export_mode == "BOW":
                 st.subheader("📄 BOW Sheet Preview")
-                bow_df = build_bow_dataframe(st.session_state.preview_df)
+                workpackage_number = st.text_input(
+                    "Workpackage Number",
+                    key="bow_workpackage_number",
+                    help="Enter the workpackage number to preview, download, or save the BOW."
+                ).strip()
+
+            if workpackage_number:
+                bow_df = build_bow_dataframe(st.session_state.preview_df, workpackage_number)
                 st.dataframe(bow_df, use_container_width=True, hide_index=True)
 
                 excel_data = generate_single_sheet_excel(bow_df, "BOW")
 
                 unique_ac = bow_df["A/C"].unique()
                 ac_tag = unique_ac[0] if len(unique_ac) == 1 else "FLEET"
-                bow_filename = f"{ac_tag} BOW {date_str}.xlsx"
+                filename_number = workpackage_number.replace("/", "-").replace("\\", "-")
+                bow_filename = sanitize_filename(f"BOW {filename_number}.xlsx")
 
                 col_dl, col_sv = st.columns(2)
                 with col_dl:
@@ -2862,9 +2907,18 @@ with tab1:
                     )
                 with col_sv, st.popover("💾 Save As to Portal History", use_container_width=True, key=f"popover_bow_{st.session_state.popover_key_bow}"):
                     st.markdown("### Save BOW Report")
-                    custom_name = st.text_input("Saved File Name:", value=bow_filename, key="save_as_bow_name")
+                    custom_name = st.text_input(
+                        "Saved File Name:", value=bow_filename, key=f"save_as_bow_name_{workpackage_number}"
+                    )
+                    planned_date = st.date_input(
+                        "Planned Date", value=None, format="DD-MM-YYYY",
+                        key=f"planned_date_bow_{st.session_state.popover_key_bow}_{workpackage_number}"
+                    )
                     if st.button("Confirm Save", type="primary", use_container_width=True, key="btn_confirm_save_bow"):
-                        ok, msg = save_report(excel_data, custom_name, "BOW", st.session_state.get("user_email"))
+                        ok, msg = save_report(
+                            excel_data, custom_name, "BOW", st.session_state.get("user_email"),
+                            planned_date=planned_date
+                        )
                         if ok:
                             st.session_state.popover_key_bow += 1
                             trigger_toast_and_rerun(f"✅ {msg}", icon="💾")
@@ -2981,6 +3035,7 @@ with tab1:
                     with col_info:
                         st.markdown(f"**📄 {rep_name}**")
                         st.caption(f"Created by **{rep_by}** on {rep_created} · Tasks: {rep_tasks}")
+                        st.caption(f"Planned Date: **{rep_row['planned_date']}**")
                         if is_published and pub_at:
                             st.caption(f"✅ Sent to Production by **{pub_by}** on {pub_at}")
 
@@ -3136,12 +3191,12 @@ with tab2:
             # Display Overview Table of Saved Reports including Total Hours, B1, B2, and Tasks
             st.dataframe(
                 saved_df[[
-                    "filename", "report_type", "total_tasks_display", "total_mh_display", 
+                    "filename", "planned_date", "total_tasks_display", "total_mh_display",
                     "b1_mh_display", "b2_mh_display", "status_label", "created_by", 
                     "created_at", "last_completed_date", "last_completed_by"
                 ]].rename(columns={
                     "filename": "Report Name",
-                    "report_type": "Report Type",
+                    "planned_date": "Planned Date",
                     "total_tasks_display": "Tasks (Done/Total)",
                     "total_mh_display": "Total Hours (Rem/Total)",
                     "b1_mh_display": "B1 Hours (Rem/Total)",
@@ -3179,7 +3234,7 @@ with tab2:
                 if is_planner:
                     st.caption("🔒 **Planner Mode:** Viewing task compliance status in read-only mode.")
                 elif is_production:
-                    st.caption("⚙️ **Production Mode:** Check completed tasks, adjust completion dates, and click Save.")
+                    st.caption("⚙️ **Production Mode:** Save Task Compliance Progress before sending the report to Records.")
                 elif is_admin:
                     st.caption("🔑 **Admin Mode:** Full edit and save access.")
                 else:
@@ -3191,6 +3246,7 @@ with tab2:
 
                         # Read stored task compliance from JSON sidecar
                         json_path = fpath + ".json"
+                        meta_json = {}
                         tasks_meta = {}
                         if os.path.exists(json_path):
                             try:
@@ -3249,6 +3305,9 @@ with tab2:
                         editor_key = f"editor_comp_{selected_file_name}"
                         select_all_key = f"select_all_toggle_{selected_file_name}"
                         bulk_date_key = f"bulk_date_input_{selected_file_name}"
+                        today = datetime.now().date()
+                        if st.session_state.get(bulk_date_key, today) > today:
+                            st.session_state[bulk_date_key] = today
 
                         if state_key not in st.session_state or len(st.session_state[state_key]) != len(excel_df):
                             st.session_state[state_key] = list(done_list)
@@ -3327,10 +3386,13 @@ with tab2:
                             )
 
                         with col_bulk_date:
-                            default_date = st.session_state[date_state_key][0] if st.session_state[date_state_key] else datetime.now().date()
+                            default_date = st.session_state[date_state_key][0] if st.session_state[date_state_key] else today
+                            if pd.isna(default_date) or default_date > today:
+                                default_date = today
                             st.date_input(
                                 "📅 **Bulk Set Completion Date**",
                                 value=default_date,
+                                max_value=today,
                                 disabled=not can_edit_compliance,
                                 format="DD-MM-YYYY",
                                 key=bulk_date_key,
@@ -3437,7 +3499,8 @@ with tab2:
                                 ),
                                 "Completion Date": st.column_config.DateColumn(
                                     "Completion Date",
-                                    format="DD-MM-YYYY"
+                                    format="DD-MM-YYYY",
+                                    max_value=today
                                 ),
                                 "Completed By": st.column_config.TextColumn(
                                     "Completed By (Auto)",
@@ -3511,16 +3574,7 @@ with tab2:
                                     show_toast(f"❌ {msg}", icon="⚠️")
 
                         # ------ SEND TO RECORDS (Production: 100% compliance only) ------
-                        _json_sidecar_path = fpath + ".json"
-                        _sidecar_meta = {}
-                        if os.path.exists(_json_sidecar_path):
-                            try:
-                                with open(_json_sidecar_path, "r") as _mf:
-                                    _sidecar_meta = json.load(_mf)
-                            except Exception:
-                                pass
-
-                        _already_in_records = _sidecar_meta.get("sent_to_records", False)
+                        _already_in_records = meta_json.get("sent_to_records", False)
                         _defer_reasons_complete = all(
                             not deferred or bool(str(reason or "").strip())
                             for deferred, reason in zip(
@@ -3533,22 +3587,38 @@ with tab2:
                             and done_c + deferred_c == total_c
                             and _defer_reasons_complete
                         )
-                        _can_send_to_records = (is_production or is_admin) and _is_fully_compliant_now and not _already_in_records
+                        _progress_is_saved = (
+                            st.session_state[state_key] == saved_done_list
+                            and st.session_state[deferred_state_key] == saved_deferred_list
+                            and all(
+                                not done or (
+                                    pd.notna(edited_date)
+                                    and pd.Timestamp(edited_date).date() == saved_date
+                                )
+                                for done, edited_date, saved_date in zip(
+                                    saved_done_list, st.session_state[date_state_key], saved_date_list
+                                )
+                            )
+                        )
+                        _can_send_to_records = can_edit_compliance and _is_fully_compliant_now and _progress_is_saved and not _already_in_records
 
                         if _is_fully_compliant_now:
                             if _already_in_records:
-                                _rec_sent_at = _sidecar_meta.get("sent_to_records_at", "")
-                                _rec_sent_by = _sidecar_meta.get("sent_to_records_by", "")
+                                _rec_sent_at = meta_json.get("sent_to_records_at", "")
+                                _rec_sent_by = meta_json.get("sent_to_records_by", "")
                                 st.success(f"📋 This report has already been submitted to Records on {_rec_sent_at} by {_rec_sent_by}.")
                             else:
-                                st.info("✅ **All tasks resolved!** You can now submit this report to the Planning Records archive.")
+                                if not _progress_is_saved:
+                                    st.info("All tasks are resolved. Click **Save Task Compliance Progress** before sending to Records.")
+                                elif _can_send_to_records:
+                                    st.info("✅ **Compliance saved.** You can now submit this report to the Planning Records archive.")
                                 if st.button(
                                     "📋 Send Report to Records",
                                     type="primary",
                                     use_container_width=True,
                                     key=f"btn_send_records_{selected_file_name}",
                                     disabled=not _can_send_to_records,
-                                    help="Submit this fully-completed report to the Planning Records archive. Production or Admin only. This cannot be undone by Production." if _can_send_to_records else "Only Production or Admin can submit a 100% compliant report.",
+                                    help="Production or Admin can submit after saving compliance for all tasks.",
                                 ):
                                     _active_user = st.session_state.get("user_email", "Production User")
                                     _ok_rec, _msg_rec = send_report_to_records(fpath, _active_user)
@@ -3742,7 +3812,7 @@ with tab_records:
         # --- Records Overview Table ---
         _display_cols = {
             "filename": "Report Name",
-            "report_type": "Report Type",
+            "planned_date": "Planned Date",
             "final_completion_date": "Final Completion Date",
             "final_completed_by": "Completed By",
             "created_by": "Created By (Planner)",
@@ -3779,7 +3849,7 @@ with tab_records:
                 _rci1, _rci2 = st.columns(2)
                 with _rci1:
                     st.markdown(f"**Report:** {_rec_name}")
-                    st.markdown(f"**Type:** {_rec_row.get('report_type', '-')}")
+                    st.markdown(f"**Planned Date:** {_rec_row['planned_date']}")
                     st.markdown(f"**Created By:** {_rec_created_by}")
                 with _rci2:
                     st.markdown(f"**Final Completion Date:** {_rec_comp_date}")
